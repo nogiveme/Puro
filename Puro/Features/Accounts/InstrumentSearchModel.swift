@@ -31,10 +31,26 @@ final class InstrumentSearchModel {
             }
         }
 
-        let service = QuoteService()
-        let results = (try? await service.searchInstruments(keyword: query)) ?? []
-        guard !Task.isCancelled, activeQuery == query else { return }
+        let cacheKey = query.lowercased()
+        var results: [InstrumentSuggestion] = []
 
+        if let cached = await InstrumentSearchCache.shared.suggestions(for: cacheKey) {
+            results = cached
+        } else {
+            // 简单去抖，避免每个按键都打接口；缓存命中时立即返回。
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard !Task.isCancelled, activeQuery == query else { return }
+
+            let service = QuoteService()
+            results = (try? await service.searchInstruments(keyword: query)) ?? []
+            guard !Task.isCancelled, activeQuery == query else { return }
+
+            if !results.isEmpty {
+                await InstrumentSearchCache.shared.store(results, for: cacheKey)
+            }
+        }
+
+        guard activeQuery == query else { return }
         suggestions = results
         didSearch = true
 
@@ -43,7 +59,7 @@ final class InstrumentSearchModel {
             return
         }
 
-        let fetched = try? await service.fetchQuote(ticker: exact.code, kind: exact.kind)
+        let fetched = try? await QuoteService().fetchQuote(ticker: exact.code, kind: exact.kind)
         guard !Task.isCancelled, activeQuery == query else { return }
         quote = fetched
     }

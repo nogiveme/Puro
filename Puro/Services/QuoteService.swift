@@ -17,13 +17,13 @@ struct QuoteResult: Sendable, Equatable {
     let updatedAt: Date
 }
 
-enum InstrumentKind: String, Sendable {
+enum InstrumentKind: String, Codable, Sendable {
     case stock
     case fund
 }
 
 /// 标的搜索建议（代码 / 名称 / 类型），用于账户编辑时自动补全。
-struct InstrumentSuggestion: Identifiable, Equatable, Sendable {
+struct InstrumentSuggestion: Identifiable, Codable, Equatable, Sendable {
     let code: String
     let name: String
     let kind: InstrumentKind
