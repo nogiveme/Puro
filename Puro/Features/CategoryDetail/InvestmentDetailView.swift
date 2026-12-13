@@ -8,6 +8,7 @@ struct InvestmentDetailView: View {
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
     @Environment(QuoteStore.self) private var quoteStore
     @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
+    @AppStorage(SettingsKey.redUpGreenDown) private var redUpGreenDown = false
     @State private var editorTarget: AccountEditorTarget?
 
     private var account: AssetAccount? {
@@ -71,7 +72,10 @@ struct InvestmentDetailView: View {
     }
 
     private func header(_ account: AssetAccount) -> some View {
-        let tint: Color = account.dayChangePercent >= 0 ? .appPositive : .appNegative
+        let tint = ChangePalette.tint(
+            for: account.dayChangePercent,
+            redUpGreenDown: redUpGreenDown
+        )
         return VStack(spacing: 8) {
             Text(account.ticker.isEmpty ? account.subType.title : "\(account.ticker) · \(account.subType.title)")
                 .font(.system(size: 12))
@@ -105,7 +109,10 @@ struct InvestmentDetailView: View {
     }
 
     private func metrics(_ account: AssetAccount) -> some View {
-        let profitTint: Color = account.profitLoss >= 0 ? .appPositive : .appNegative
+        let profitTint = ChangePalette.tint(
+            for: account.profitLoss,
+            redUpGreenDown: redUpGreenDown
+        )
         return SectionCard {
             HStack(alignment: .top) {
                 metric(title: "持仓成本", value: MoneyFormat.currency(account.costBasis), tint: Color.appPrimaryText)

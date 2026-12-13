@@ -1,14 +1,17 @@
 import SwiftUI
 import SwiftData
 
-/// 自动记账规则列表（Phase 2：查看、启停、手动补记；新建/编辑在 Phase 4）。
+/// 自动记账规则列表：查看、启停、新建/编辑、删除与手动补记。
 struct RecurringRulesView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \RecurringRule.title) private var rules: [RecurringRule]
 
+    @Environment(\.appAccent) private var accent
+    @State private var editorTarget: RecurringRuleTarget?
+    @State private var deleteTarget: RecurringRule?
+    @State private var isShowingDelete = false
     @State private var errorMessage: String?
     @State private var appliedCount: Int?
-    @Environment(\.appAccent) private var accent
 
     private var dueRuleCount: Int {
         rules.filter { $0.isEnabled && $0.nextRunDate <= Date() }.count
@@ -26,7 +29,7 @@ struct RecurringRulesView: View {
                             }
                         }
                         if rules.isEmpty {
-                            Text("还没有自动记账规则")
+                            Text("还没有自动记账规则，点右上角 + 新建")
                                 .font(.system(size: 14))
                                 .foregroundStyle(Color.appSecondaryText)
                                 .frame(maxWidth: .infinity)
@@ -63,7 +66,7 @@ struct RecurringRulesView: View {
                         .foregroundStyle(Color.appNegative)
                 }
 
-                Text("规则会在每次启动 App 时自动补记；Phase 4 支持新建与编辑规则。")
+                Text("规则会在每次启动 App 时自动补记；点规则行可编辑。")
                     .font(.system(size: 11))
                     .foregroundStyle(Color.appTertiaryText)
                     .multilineTextAlignment(.center)
@@ -83,35 +86,70 @@ struct RecurringRulesView: View {
             ToolbarItem(placement: .topBarLeading) {
                 NavigationBackButton(label: "设置")
             }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    editorTarget = RecurringRuleTarget(rule: nil)
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(AccentTheme.orange.color)
+                }
+                .accessibilityLabel("新建规则")
+            }
+        }
+        .sheet(item: $editorTarget) { target in
+            RecurringRuleEditorView(rule: target.rule)
+                .presentationDetents([.large])
+                .presentationCornerRadius(Theme.Radius.sheet)
+                .presentationBackground(Color.appBackground)
+        }
+        .confirmationDialog(
+            "删除后不再自动执行，已生成的流水会保留。",
+            isPresented: $isShowingDelete,
+            titleVisibility: .visible
+        ) {
+            Button("删除规则", role: .destructive) { deleteRule() }
+            Button("取消", role: .cancel) {
+                deleteTarget = nil
+                isShowingDelete = false
+            }
         }
     }
 
     private func row(_ rule: RecurringRule) -> some View {
         let tint = rule.amount >= 0 ? Color.appPositive : Color.appNegative
         return HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(rule.category.tint)
-                .frame(width: 30, height: 30)
-                .overlay(
-                    Image(systemName: rule.amount >= 0 ? "arrow.down.left" : "arrow.up.right")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white)
-                )
+            Button {
+                editorTarget = RecurringRuleTarget(rule: rule)
+            } label: {
+                HStack(spacing: 12) {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(rule.category.tint)
+                        .frame(width: 30, height: 30)
+                        .overlay(
+                            Image(systemName: rule.amount >= 0 ? "arrow.down.left" : "arrow.up.right")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(.white)
+                        )
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(rule.title)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(Color.appPrimaryText)
-                Text("\(rule.frequency.title) · 下次 \(MoneyFormat.monthDay(rule.nextRunDate))")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Color.appSecondaryText)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(rule.title)
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(Color.appPrimaryText)
+                        Text("\(rule.frequency.title) · 下次 \(MoneyFormat.monthDay(rule.nextRunDate))")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Color.appSecondaryText)
+                    }
+
+                    Spacer(minLength: 8)
+
+                    Text(MoneyFormat.currency(rule.amount, signed: true))
+                        .font(.appNumber(14, weight: .semibold))
+                        .foregroundStyle(tint)
+                }
+                .contentShape(Rectangle())
             }
-
-            Spacer(minLength: 8)
-
-            Text(MoneyFormat.currency(rule.amount, signed: true))
-                .font(.appNumber(14, weight: .semibold))
-                .foregroundStyle(tint)
+            .buttonStyle(.plain)
 
             Toggle(
                 "启用",
@@ -128,6 +166,19 @@ struct RecurringRulesView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+        .contextMenu {
+            Button {
+                editorTarget = RecurringRuleTarget(rule: rule)
+            } label: {
+                Label("编辑规则", systemImage: "pencil")
+            }
+            Button(role: .destructive) {
+                deleteTarget = rule
+                isShowingDelete = true
+            } label: {
+                Label("删除规则", systemImage: "trash")
+            }
+        }
     }
 
     private func runDueRules() {
@@ -138,6 +189,14 @@ struct RecurringRulesView: View {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func deleteRule() {
+        guard let rule = deleteTarget else { return }
+        context.delete(rule)
+        try? context.save()
+        deleteTarget = nil
+        isShowingDelete = false
     }
 }
 

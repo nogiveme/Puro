@@ -8,6 +8,7 @@ struct InvestmentView: View {
     @Environment(QuoteRefreshController.self) private var refreshController
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
     @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
+    @AppStorage(SettingsKey.redUpGreenDown) private var redUpGreenDown = false
     @State private var filter: InvestmentFilter = .all
     @State private var editorTarget: AccountEditorTarget?
 
@@ -108,7 +109,10 @@ struct InvestmentView: View {
     }
 
     private func row(_ account: AssetAccount) -> some View {
-        let tint: Color = account.dayChangePercent >= 0 ? .appPositive : .appNegative
+        let tint = ChangePalette.tint(
+            for: account.dayChangePercent,
+            redUpGreenDown: redUpGreenDown
+        )
         return Button {
             router.push(.investmentDetail(account.id))
         } label: {

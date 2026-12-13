@@ -10,6 +10,7 @@ struct TrendAndReportView: View {
     @Query(sort: \DailySnapshot.day) private var snapshots: [DailySnapshot]
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
     @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
+    @AppStorage(SettingsKey.redUpGreenDown) private var redUpGreenDown = false
 
     @State private var range: TrendRange = .month3
     @State private var selectedDate: Date?
@@ -102,7 +103,7 @@ struct TrendAndReportView: View {
             AmountText(value: latestNetWorth, size: 40, hidden: amountsHidden)
             ChangeChip(
                 text: "\(MoneyFormat.currency(rangeChange, signed: true)) (\(MoneyFormat.percent(rangeChangePercent)))",
-                tint: rangeChange >= 0 ? .appPositive : .appNegative
+                tint: ChangePalette.tint(for: rangeChange, redUpGreenDown: redUpGreenDown)
             )
         }
         .frame(maxWidth: .infinity)
@@ -247,7 +248,10 @@ struct TrendAndReportView: View {
                         reportColumn(
                             title: "投资盈亏",
                             value: MoneyFormat.currency(summary.investmentProfitLoss, signed: true),
-                            tint: summary.investmentProfitLoss >= 0 ? .appPositive : .appNegative
+                            tint: ChangePalette.tint(
+                                for: summary.investmentProfitLoss,
+                                redUpGreenDown: redUpGreenDown
+                            )
                         )
                     }
                 }
@@ -257,12 +261,15 @@ struct TrendAndReportView: View {
                 statTile(
                     title: "累计收益",
                     value: MoneyFormat.currency(cumulativeGain, signed: true),
-                    tint: cumulativeGain >= 0 ? .appPositive : .appNegative
+                    tint: ChangePalette.tint(for: cumulativeGain, redUpGreenDown: redUpGreenDown)
                 )
                 statTile(
                     title: "年化收益",
                     value: MoneyFormat.percent(annualizedReturn),
-                    tint: annualizedReturn >= 0 ? .appPositive : .appNegative
+                    tint: ChangePalette.tint(
+                        for: annualizedReturn,
+                        redUpGreenDown: redUpGreenDown
+                    )
                 )
             }
         }

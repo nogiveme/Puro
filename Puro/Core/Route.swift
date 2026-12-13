@@ -9,6 +9,7 @@ enum Route: Hashable, Sendable {
     case trend
     case settings
     case recurringRules
+    case groups
 }
 
 enum QuickActionMode: String, CaseIterable, Identifiable, Sendable {

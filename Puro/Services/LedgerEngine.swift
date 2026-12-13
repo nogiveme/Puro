@@ -205,6 +205,32 @@ enum LedgerEngine {
         try SnapshotService.capture(day: date, context: context)
     }
 
+    /// 批量新建（CSV 导入）：一次性保存，并只刷新一次今日快照。
+    static func createAccounts(
+        _ accounts: [AssetAccount],
+        context: ModelContext,
+        date: Date = Date()
+    ) throws {
+        guard !accounts.isEmpty else { return }
+        for account in accounts {
+            context.insert(account)
+            if abs(account.balance) > 0.004 {
+                context.insert(
+                    BalanceRecord(
+                        account: account,
+                        delta: account.balance,
+                        resultingBalance: account.balance,
+                        type: .adjustment,
+                        note: "CSV 导入",
+                        date: date
+                    )
+                )
+            }
+        }
+        try context.save()
+        try SnapshotService.capture(day: date, context: context)
+    }
+
     /// 编辑账户资料与余额；只有余额变化才写流水并刷新快照。
     static func updateAccount(
         account: AssetAccount,
@@ -217,7 +243,8 @@ enum LedgerEngine {
         newBalance: Double,
         note: String,
         context: ModelContext,
-        date: Date = Date()
+        date: Date = Date(),
+        groupName: String = ""
     ) throws {
         guard newBalance >= 0, costBasis >= 0, shares >= 0 else {
             throw LedgerError.invalidAmount
@@ -229,6 +256,7 @@ enum LedgerEngine {
         account.subTypeRaw = subType.rawValue
         account.costBasis = costBasis
         account.shares = shares
+        account.groupName = groupName
         account.updatedAt = date
 
         let delta = newBalance - account.balance

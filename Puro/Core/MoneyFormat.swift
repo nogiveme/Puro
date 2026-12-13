@@ -71,4 +71,12 @@ enum MoneyFormat {
         formatter.dateFormat = "yyyy年M月"
         return formatter.string(from: date)
     }
+
+    /// 表单里可编辑的纯数字文本（不带千分位）。
+    static func editableNumber(_ value: Double) -> String {
+        if abs(value.rounded() - value) < 0.0001 {
+            return String(Int64(value.rounded()))
+        }
+        return String(format: "%.2f", value)
+    }
 }

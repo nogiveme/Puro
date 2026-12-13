@@ -11,6 +11,7 @@ struct HomeOverviewView: View {
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
     @Query(sort: \DailySnapshot.day) private var snapshots: [DailySnapshot]
     @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
+    @AppStorage(SettingsKey.redUpGreenDown) private var redUpGreenDown = false
 
     private var activeAccounts: [AssetAccount] {
         accounts.filter { !$0.isArchived }
@@ -26,7 +27,7 @@ struct HomeOverviewView: View {
         if colorScheme == .light {
             return Color.appSecondaryText
         }
-        return summary.dayChange >= 0 ? Color.appPositive : Color.appNegative
+        return ChangePalette.tint(for: summary.dayChange, redUpGreenDown: redUpGreenDown)
     }
 
     var body: some View {

@@ -1,18 +1,26 @@
 import SwiftUI
 import SwiftData
+import UniformTypeIdentifiers
+import UIKit
 
-/// 屏 7：设置中心。
+/// 屏 7：设置中心（外观、涨跌颜色、分组、自动记账、隐私、数据）。
 struct SettingsView: View {
     @Environment(AppRouter.self) private var router
+    @Environment(\.modelContext) private var context
     @Environment(\.appAccent) private var accent
     @Query(sort: \AssetGroup.sortOrder) private var groups: [AssetGroup]
     @Query(sort: \RecurringRule.title) private var rules: [RecurringRule]
+    @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
 
     @AppStorage(SettingsKey.appearanceMode) private var appearanceRaw: String = AppearanceMode.system.rawValue
     @AppStorage(SettingsKey.accentTheme) private var accentRaw: String = AccentTheme.purple.rawValue
     @AppStorage(SettingsKey.privacyLockEnabled) private var privacyLockEnabled = true
+    @AppStorage(SettingsKey.redUpGreenDown) private var redUpGreenDown = false
 
-    @State private var comingSoon: ComingSoonTopic?
+    @State private var exportedFile: ExportedCSV?
+    @State private var isImporting = false
+    @State private var alertMessage = ""
+    @State private var isShowingAlert = false
 
     private var appearance: AppearanceMode {
         AppearanceMode(rawValue: appearanceRaw) ?? .system
@@ -31,14 +39,14 @@ struct SettingsView: View {
                     .padding(.top, 4)
 
                 appearanceCard
-                autoCard
+                groupingCard
                 privacyCard
-                syncCard
+                dataCard
                 analysisCard
 
                 VStack(spacing: 4) {
                     Text("Puro v1.0")
-                    Text("Phase 1 · 界面复刻")
+                    Text("Phase 4 · 本地数据与 CSV 闭环")
                 }
                 .font(.system(size: 12))
                 .foregroundStyle(Color.appTertiaryText)
@@ -59,13 +67,34 @@ struct SettingsView: View {
                 NavigationBackButton(label: "")
             }
         }
-        .sheet(item: $comingSoon) { topic in
-            ComingSoonView(topic: topic, accent: accent) {
-                comingSoon = nil
+        .sheet(item: $exportedFile) { file in
+            ShareSheet(items: [file.url])
+        }
+        .fileImporter(
+            isPresented: $isImporting,
+            allowedContentTypes: [.commaSeparatedText, .plainText]
+        ) { result in
+            switch result {
+            case .success(let url):
+                Task { @MainActor in
+                    importCSV(at: url)
+                }
+            case .failure(let error):
+                let nsError = error as NSError
+                if nsError.domain == NSCocoaErrorDomain,
+                   nsError.code == NSUserCancelledError {
+                    return
+                }
+                let message = error.localizedDescription
+                Task { @MainActor in
+                    presentAlert("导入失败：\(message)")
+                }
             }
-            .presentationDetents([.height(280)])
-            .presentationCornerRadius(Theme.Radius.sheet)
-            .presentationBackground(Color.appBackground)
+        }
+        .alert("提示", isPresented: $isShowingAlert) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(alertMessage)
         }
     }
 
@@ -117,16 +146,34 @@ struct SettingsView: View {
 
             SettingsDivider()
 
-            SettingsRow(symbol: "yensign.circle.fill", title: "主币种", tint: AccentTheme.orange.color) {
-                Text("CNY")
-                    .font(.system(size: 14))
-                    .foregroundStyle(Color.appSecondaryText)
+            SettingsRow(symbol: "arrow.up.arrow.down", title: "涨跌颜色", tint: AccentTheme.orange.color) {
+                Menu {
+                    Button("绿涨红跌") { redUpGreenDown = false }
+                    Button("红涨绿跌") { redUpGreenDown = true }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(redUpGreenDown ? "红涨绿跌" : "绿涨红跌")
+                            .font(.system(size: 14))
+                            .foregroundStyle(Color.appSecondaryText)
+                        SettingsChevron()
+                    }
+                }
             }
 
             SettingsDivider()
 
+            SettingsRow(symbol: "yensign.circle.fill", title: "主币种", tint: AccentTheme.green.color) {
+                Text("CNY")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Color.appSecondaryText)
+            }
+        }
+    }
+
+    private var groupingCard: some View {
+        SettingsCard {
             Button {
-                comingSoon = .groups
+                router.push(.groups)
             } label: {
                 SettingsRow(symbol: "square.grid.2x2.fill", title: "自定义分组", tint: AccentTheme.pink.color) {
                     HStack(spacing: 4) {
@@ -138,11 +185,9 @@ struct SettingsView: View {
                 }
             }
             .buttonStyle(.plain)
-        }
-    }
 
-    private var autoCard: some View {
-        SettingsCard {
+            SettingsDivider()
+
             Button {
                 router.push(.recurringRules)
             } label: {
@@ -175,16 +220,37 @@ struct SettingsView: View {
         }
     }
 
-    private var syncCard: some View {
+    private var dataCard: some View {
         SettingsCard {
+            Button {
+                exportCSV()
+            } label: {
+                SettingsRow(symbol: "square.and.arrow.up.fill", title: "CSV 数据导出", tint: AccentTheme.blue.color) {
+                    HStack(spacing: 4) {
+                        Text("\(accounts.count) 个账户")
+                            .font(.system(size: 14))
+                            .foregroundStyle(Color.appSecondaryText)
+                        SettingsChevron()
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+
+            SettingsDivider()
+
+            Button {
+                isImporting = true
+            } label: {
+                SettingsRow(symbol: "square.and.arrow.down.fill", title: "CSV 数据导入", tint: AccentTheme.green.color) {
+                    SettingsChevron()
+                }
+            }
+            .buttonStyle(.plain)
+
+            SettingsDivider()
+
             SettingsRow(symbol: "icloud.fill", title: "iCloud 同步与备份", tint: AccentTheme.blue.color) {
                 Text("Phase 5")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Color.appTertiaryText)
-            }
-            SettingsDivider()
-            SettingsRow(symbol: "square.and.arrow.up.fill", title: "CSV 数据导出", tint: Color(light: 0x8E8E93, dark: 0x8E8E99)) {
-                Text("Phase 4")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Color.appTertiaryText)
             }
@@ -215,66 +281,66 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: Coming soon
+    // MARK: CSV
 
-    enum ComingSoonTopic: String, Identifiable {
-        case groups
+    private func exportCSV() {
+        let csv = CSVService.export(accounts: accounts)
+        let name = "Puro-\(Self.fileStamp()).csv"
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        do {
+            try Data(csv.utf8).write(to: url, options: .atomic)
+            exportedFile = ExportedCSV(url: url)
+        } catch {
+            presentAlert("导出失败：\(error.localizedDescription)")
+        }
+    }
 
-        var id: String { rawValue }
-
-        var title: String {
-            switch self {
-            case .groups: "自定义分组"
+    private func importCSV(at url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer {
+            if scoped {
+                url.stopAccessingSecurityScopedResource()
             }
         }
-
-        var message: String {
-            switch self {
-            case .groups: "Phase 4 支持新建、重命名与配色管理。"
+        do {
+            let data = try Data(contentsOf: url)
+            guard let text = String(data: data, encoding: .utf8) else {
+                presentAlert("CSV 文件需要 UTF-8 编码")
+                return
             }
+            let count = try CSVService.importAccounts(from: text, context: context)
+            presentAlert(count > 0 ? "已导入 \(count) 个账户" : "没有可导入的账户")
+        } catch {
+            presentAlert("导入失败：\(error.localizedDescription)")
         }
+    }
+
+    private func presentAlert(_ message: String) {
+        alertMessage = message
+        isShowingAlert = true
+    }
+
+    private static func fileStamp() -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd-HHmm"
+        return formatter.string(from: Date())
     }
 }
 
-private struct ComingSoonView: View {
-    let topic: SettingsView.ComingSoonTopic
-    let accent: Color
-    let dismiss: () -> Void
+private struct ExportedCSV: Identifiable {
+    let id = UUID()
+    let url: URL
+}
 
-    var body: some View {
-        VStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(accent.opacity(0.14))
-                .frame(width: 52, height: 52)
-                .overlay(
-                    Image(systemName: "hammer.fill")
-                        .font(.system(size: 22))
-                        .foregroundStyle(accent)
-                )
+private struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
 
-            Text(topic.title)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Color.appPrimaryText)
-
-            Text(topic.message)
-                .font(.system(size: 13))
-                .foregroundStyle(Color.appSecondaryText)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 12)
-
-            Button(action: dismiss) {
-                Text("知道了")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 44)
-                    .background(accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .padding(.top, 4)
-        }
-        .padding(24)
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
     }
+
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
 
 #Preview {

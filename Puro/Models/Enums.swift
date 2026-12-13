@@ -229,4 +229,5 @@ enum SettingsKey {
     static let amountsHidden = "puro.amountsHidden"
     static let currencyCode = "puro.currencyCode"
     static let privacyLockEnabled = "puro.privacyLockEnabled"
+    static let redUpGreenDown = "puro.redUpGreenDown"
 }

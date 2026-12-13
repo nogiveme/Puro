@@ -18,6 +18,7 @@ struct AccountEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appAccent) private var accent
     @Query(sort: \AssetAccount.sortOrder) private var allAccounts: [AssetAccount]
+    @Query(sort: \AssetGroup.sortOrder) private var groups: [AssetGroup]
 
     @State private var name: String
     @State private var institution: String
@@ -26,6 +27,7 @@ struct AccountEditorView: View {
     @State private var balanceText: String
     @State private var costText: String
     @State private var sharesText: String
+    @State private var groupName: String
     @State private var errorMessage: String?
     @State private var showArchiveConfirm = false
 
@@ -38,9 +40,10 @@ struct AccountEditorView: View {
         _subType = State(
             initialValue: account?.subType ?? (category == .investment ? .stock : .other)
         )
-        _balanceText = State(initialValue: AccountEditorView.editableNumber(account?.balance ?? 0))
-        _costText = State(initialValue: AccountEditorView.editableNumber(account?.costBasis ?? 0))
-        _sharesText = State(initialValue: AccountEditorView.editableNumber(account?.shares ?? 0))
+        _balanceText = State(initialValue: MoneyFormat.editableNumber(account?.balance ?? 0))
+        _costText = State(initialValue: MoneyFormat.editableNumber(account?.costBasis ?? 0))
+        _sharesText = State(initialValue: MoneyFormat.editableNumber(account?.shares ?? 0))
+        _groupName = State(initialValue: account?.groupName ?? "")
     }
 
     var body: some View {
@@ -112,9 +115,35 @@ struct AccountEditorView: View {
             } else {
                 labeledField(institutionLabel, text: $institution, placeholder: "选填")
             }
+
+            groupField
         }
         .padding(14)
         .appCardStyle(radius: 16)
+    }
+
+    private var groupField: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("分组")
+                .font(.system(size: 11))
+                .foregroundStyle(Color.appSecondaryText)
+            Menu {
+                Button("不分组") { groupName = "" }
+                ForEach(groups) { group in
+                    Button(group.name) { groupName = group.name }
+                }
+            } label: {
+                HStack {
+                    Text(groupName.isEmpty ? "不分组" : groupName)
+                        .font(.system(size: 15))
+                        .foregroundStyle(Color.appPrimaryText)
+                    Spacer()
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Color.appTertiaryText)
+                }
+            }
+        }
     }
 
     private var balanceCard: some View {
@@ -303,7 +332,8 @@ struct AccountEditorView: View {
                     shares: shares,
                     newBalance: balance,
                     note: "编辑账户",
-                    context: context
+                    context: context,
+                    groupName: groupName
                 )
             } else {
                 let nextOrder = (allAccounts
@@ -321,7 +351,8 @@ struct AccountEditorView: View {
                     balance: balance,
                     costBasis: cost,
                     shares: shares,
-                    sortOrder: nextOrder
+                    sortOrder: nextOrder,
+                    groupName: groupName
                 )
                 try LedgerEngine.createAccount(created, context: context)
             }
@@ -348,13 +379,6 @@ struct AccountEditorView: View {
             .trimmingCharacters(in: .whitespaces)
         if cleaned.isEmpty { return 0 }
         return Double(cleaned)
-    }
-
-    private static func editableNumber(_ value: Double) -> String {
-        if abs(value.rounded() - value) < 0.0001 {
-            return String(Int(value))
-        }
-        return String(format: "%.2f", value)
     }
 }
 

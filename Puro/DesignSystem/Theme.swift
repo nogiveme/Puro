@@ -63,6 +63,19 @@ extension Color {
     static let appSelection = Color(light: 0xE7E3FF, dark: 0x2C2645)
 }
 
+// MARK: - Change colors
+
+/// 涨跌配色：默认绿涨红跌，可在设置里切换为 A 股习惯的红涨绿跌。
+enum ChangePalette {
+    static func tint(for value: Double, redUpGreenDown: Bool) -> Color {
+        let isUp = value >= 0
+        if redUpGreenDown {
+            return isUp ? Color.appNegative : Color.appPositive
+        }
+        return isUp ? Color.appPositive : Color.appNegative
+    }
+}
+
 // MARK: - Card chrome
 
 extension View {

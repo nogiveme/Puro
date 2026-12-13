@@ -66,6 +66,8 @@ struct ContentView: View {
             SettingsView()
         case .recurringRules:
             RecurringRulesView()
+        case .groups:
+            GroupsView()
         }
     }
 }
