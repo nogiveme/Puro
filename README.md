@@ -3,7 +3,7 @@
 个人净资产与资产配置 App，iPhone / iPad，iOS 18+。SwiftUI + SwiftData + Swift Charts，Swift 6 严格并发。界面设计概念来自 "Percento"。
 
 - Bundle ID：`com.hanwei.puro`
-- 当前版本：v1.2（Phase 3）
+- 当前版本：v1.3（Phase 4）
 - 首次启动会注入与设计稿一致的 ¥428,650 演示数据（删除 App 可重置）
 
 ## 当前进度
@@ -13,10 +13,10 @@
 | 1 | 数据模型 + 设计系统 + 8 屏明暗 UI 复刻 + 演示数据 | ✅ 已完成 |
 | 2 | 账户新建/编辑/归档、自动记账补记、26 个单元测试 | ✅ 已完成 |
 | 3 | 腾讯 A股/ETF + 东财 5 日 K 线 + 天天基金估值、下拉刷新 | ✅ 已完成 |
-| 4 | CSV 导入导出 + 设置中心闭环 | ⏳ 待开始 |
+| 4 | CSV 导入导出、分组/规则管理、涨跌颜色、设置中心闭环 | ✅ 已完成 |
 | 5 | Face ID、iCloud 同步、后台刷新、entitlements | ⏳ 待开始 |
 
-已实现的页面：首页净资产、资产分配色块图、流动资金、投资列表、持仓详情、固定资产/应收款/负债通用页、净资产走势与月报、更新余额/转账弹窗、设置中心、账户编辑表单、自动记账规则列表（含手动补记）。首页与投资页支持下拉刷新真实行情。
+已实现的页面：首页净资产、资产分配色块图、流动资金、投资列表、持仓详情、固定资产/应收款/负债通用页、净资产走势与月报、更新余额/转账弹窗、设置中心、账户编辑表单、自定义分组管理、自动记账规则增删改与手动补记。首页与投资页支持下拉刷新真实行情；设置里可切换绿涨红跌/红涨绿跌，并通过系统分享导出 CSV、从文件 App 导入 CSV。
 
 ### 行情数据源（免 Key）
 
@@ -31,9 +31,9 @@
 Puro/
 ├── PuroApp.swift                 # SwiftData 容器 + 首启演示数据
 ├── ContentView.swift             # NavigationStack、路由、快捷弹窗
-├── Core/                         # AppRouter、Route、容器工厂、金额格式化
+├── Core/                         # AppRouter、Route、容器工厂、金额格式化、CSV 编解码
 ├── Models/                       # @Model：账户、流水、快照、分组、规则 + PreviewSeeder
-├── Services/                     # LedgerEngine、SnapshotService、RecurringEngine、QuoteService/QuoteStore
+├── Services/                     # LedgerEngine、SnapshotService、RecurringEngine、QuoteService/QuoteStore、CSVService
 ├── DesignSystem/                 # Theme 明暗色 token + 比例色带/走势线/键盘/Treemap
 └── Features/                     # Overview / CategoryDetail / Analytics / QuickAction / Accounts / Settings
 
@@ -43,7 +43,8 @@ PuroTests/
 ├── LedgerEngineTests.swift       # 余额更新、复式转账净值不变、余额不足、归档与历史快照、行情写回
 ├── SnapshotServiceTests.swift    # 同日幂等、断档补全、区间筛选
 ├── RecurringEngineTests.swift    # 到期补记、跨期补记、停用/未来规则跳过
-└── QuoteParserTests.swift        # 腾讯 GBK 报码、东财/腾讯 K 线、基金估值与净值历史、异常报文
+├── QuoteParserTests.swift        # 腾讯 GBK 报码、东财/腾讯 K 线、基金估值与净值历史、异常报文
+└── CSVServiceTests.swift         # BOM/CRLF/引号转义、表头校验、导入落库与快照、异常行跳过
 ```
 
 工程使用 Xcode 文件系统同步组：**新增 `.swift` 直接放进 `Puro/` 或 `PuroTests/` 即可，不要手动改 `project.pbxproj`**。
