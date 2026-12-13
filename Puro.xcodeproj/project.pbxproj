@@ -14,11 +14,11 @@
 			productRefGroup = 704844B57B3F4642A4642F06;
 			projectDirPath = "";
 			projectRoot = "";
-			targets = (BC4F17557A71406BBFB24EB6,);
+			targets = (BC4F17557A71406BBFB24EB6, E280AE1120754C26ADBD1001);
 		};
-		D571239980B448E38EE176E5 = { isa = PBXGroup; children = (BB5D58AEB1B24F5F858B8F07, 704844B57B3F4642A4642F06); sourceTree = "<group>"; };
+		D571239980B448E38EE176E5 = { isa = PBXGroup; children = (BB5D58AEB1B24F5F858B8F07, E280AE1120754C26ADBD1002, 704844B57B3F4642A4642F06); sourceTree = "<group>"; };
 		BB5D58AEB1B24F5F858B8F07 = { isa = PBXFileSystemSynchronizedRootGroup; path = Puro; sourceTree = "<group>"; };
-		704844B57B3F4642A4642F06 = { isa = PBXGroup; children = (C336A175A5BA4E308B498E82,); name = Products; sourceTree = "<group>"; };
+		704844B57B3F4642A4642F06 = { isa = PBXGroup; children = (C336A175A5BA4E308B498E82, E280AE1120754C26ADBD1003); name = Products; sourceTree = "<group>"; };
 		C336A175A5BA4E308B498E82 = { isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Puro.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		BC4F17557A71406BBFB24EB6 = {
 			isa = PBXNativeTarget;
@@ -40,7 +40,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				SDKROOT = iphoneos;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				CLANG_ENABLE_MODULES = YES;
 				SWIFT_VERSION = 6.0;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -54,7 +54,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				SDKROOT = iphoneos;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				CLANG_ENABLE_MODULES = YES;
 				SWIFT_VERSION = 6.0;
 				SWIFT_COMPILATION_MODE = wholemodule;
@@ -75,6 +75,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ENABLE_PREVIEWS = YES;
 			};
@@ -92,8 +94,54 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ENABLE_PREVIEWS = YES;
+			};
+			name = Release;
+		};
+		E280AE1120754C26ADBD1001 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E280AE1120754C26ADBD1007;
+			buildPhases = (E280AE1120754C26ADBD1004,);
+			buildRules = ();
+			dependencies = (E280AE1120754C26ADBD1005,);
+			fileSystemSynchronizedGroups = (E280AE1120754C26ADBD1002,);
+			name = PuroTests;
+			productName = PuroTests;
+			productReference = E280AE1120754C26ADBD1003;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		E280AE1120754C26ADBD1002 = { isa = PBXFileSystemSynchronizedRootGroup; path = PuroTests; sourceTree = "<group>"; };
+		E280AE1120754C26ADBD1003 = { isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PuroTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		E280AE1120754C26ADBD1004 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		E280AE1120754C26ADBD1005 = { isa = PBXTargetDependency; target = BC4F17557A71406BBFB24EB6; targetProxy = E280AE1120754C26ADBD1006; };
+		E280AE1120754C26ADBD1006 = { isa = PBXContainerItemProxy; containerPortal = 5918DDA70AFB4202806E6BC1; proxyType = 1; remoteGlobalIDString = BC4F17557A71406BBFB24EB6; remoteInfo = Puro; };
+		E280AE1120754C26ADBD1007 = { isa = XCConfigurationList; buildConfigurations = (E280AE1120754C26ADBD1008, E280AE1120754C26ADBD1009); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		E280AE1120754C26ADBD1008 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hanwei.puro.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Puro.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Puro";
+			};
+			name = Debug;
+		};
+		E280AE1120754C26ADBD1009 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hanwei.puro.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Puro.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Puro";
 			};
 			name = Release;
 		};
