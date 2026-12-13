@@ -8,6 +8,7 @@ struct SettingsView: View {
     @Environment(AppRouter.self) private var router
     @Environment(\.modelContext) private var context
     @Environment(\.appAccent) private var accent
+    @Environment(PrivacyManager.self) private var privacyManager
     @Query(sort: \AssetGroup.sortOrder) private var groups: [AssetGroup]
     @Query(sort: \RecurringRule.title) private var rules: [RecurringRule]
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
@@ -24,6 +25,12 @@ struct SettingsView: View {
 
     private var appearance: AppearanceMode {
         AppearanceMode(rawValue: appearanceRaw) ?? .system
+    }
+
+    private var sharedStoreConfigured: Bool {
+        FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: AppGroup.identifier
+        ) != nil
     }
 
     private var accentTheme: AccentTheme {
@@ -213,10 +220,14 @@ struct SettingsView: View {
                         .tint(accent)
                 }
             }
-            Text("Phase 5 启用真实 Face ID 解锁与后台高斯模糊")
-                .font(.system(size: 11))
-                .foregroundStyle(Color.appTertiaryText)
-                .padding(.leading, 4)
+            Text(
+                privacyManager.biometricsAvailable
+                    ? "Face ID 已可用：退到后台会自动模糊并锁定"
+                    : "Face ID 未启用：需在 Mac 的 Xcode 中添加 NSFaceIDUsageDescription"
+            )
+            .font(.system(size: 11))
+            .foregroundStyle(Color.appTertiaryText)
+            .padding(.leading, 4)
         }
     }
 
@@ -250,9 +261,11 @@ struct SettingsView: View {
             SettingsDivider()
 
             SettingsRow(symbol: "icloud.fill", title: "iCloud 同步与备份", tint: AccentTheme.blue.color) {
-                Text("Phase 5")
+                Text(sharedStoreConfigured ? "已配置" : "需配置")
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Color.appTertiaryText)
+                    .foregroundStyle(
+                        sharedStoreConfigured ? Color.appPositive : Color.appTertiaryText
+                    )
             }
         }
     }
@@ -348,5 +361,6 @@ private struct ShareSheet: UIViewControllerRepresentable {
         SettingsView()
     }
     .environment(AppRouter())
+    .environment(PrivacyManager())
     .modelContainer(PreviewSeeder.previewContainer())
 }

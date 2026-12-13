@@ -17,6 +17,7 @@ struct AmountText: View {
             .foregroundStyle(Color.appPrimaryText)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
+            .privacySensitive()
     }
 
     private var display: String {

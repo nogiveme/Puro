@@ -6,7 +6,9 @@ struct ContentView: View {
     @State private var router = AppRouter()
     @State private var quoteStore = QuoteStore()
     @State private var refreshController = QuoteRefreshController()
+    @State private var privacyManager = PrivacyManager()
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage(SettingsKey.appearanceMode) private var appearanceRaw: String = AppearanceMode.system.rawValue
     @AppStorage(SettingsKey.accentTheme) private var accentRaw: String = AccentTheme.purple.rawValue
 
@@ -25,8 +27,17 @@ struct ContentView: View {
                     destination(for: route)
                 }
         }
+        .blur(radius: privacyManager.isLocked ? 18 : 0)
+        .overlay {
+            if privacyManager.isLocked {
+                PrivacyOverlayView(manager: privacyManager)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: privacyManager.isLocked)
         .environment(router)
         .environment(quoteStore)
+        .environment(privacyManager)
         .environment(refreshController)
         .environment(\.appAccent, accent.color)
         .tint(accent.color)
@@ -41,6 +52,15 @@ struct ContentView: View {
         }
         .onAppear {
             refreshController.attach(quoteStore: quoteStore, context: modelContext)
+            privacyManager.prepareForLaunch()
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            privacyManager.handleScenePhase(newPhase)
+        }
+        .onChange(of: privacyManager.isLocked) { _, locked in
+            if locked {
+                router.quickAction = nil
+            }
         }
     }
 

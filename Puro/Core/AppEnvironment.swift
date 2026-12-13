@@ -1,7 +1,13 @@
 import Foundation
 import SwiftData
 
-/// SwiftData 容器工厂：Phase 1～4 使用纯本地容器，Phase 5 再切换到 App Group + CloudKit。
+/// App Group 与 CloudKit 标识；需要在 Apple Developer / Xcode 中一次性配置。
+enum AppGroup {
+    static let identifier = "group.com.hanwei.puro"
+    static let cloudKitContainer = "iCloud.com.hanwei.puro"
+}
+
+/// SwiftData 容器工厂：配置了 App Group + iCloud 时用共享/云容器，否则安全回退本地。
 enum ModelContainerFactory {
 
     static func schema() -> Schema {
@@ -16,8 +22,26 @@ enum ModelContainerFactory {
 
     static func makeShared() throws -> ModelContainer {
         let schema = schema()
-        let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
-        return try ModelContainer(for: schema, configurations: [configuration])
+
+        // 只有 entitlement 真正可用时才尝试共享容器；否则静默回退，避免 TestFlight 启动崩溃。
+        if FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: AppGroup.identifier
+        ) != nil {
+            let sharedConfiguration = ModelConfiguration(
+                schema: schema,
+                groupContainer: .identifier(AppGroup.identifier),
+                cloudKitDatabase: .automatic
+            )
+            if let shared = try? ModelContainer(
+                for: schema,
+                configurations: [sharedConfiguration]
+            ) {
+                return shared
+            }
+        }
+
+        let localConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
+        return try ModelContainer(for: schema, configurations: [localConfiguration])
     }
 
     static func makeInMemory() throws -> ModelContainer {
