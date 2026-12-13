@@ -4,6 +4,8 @@ import SwiftData
 /// 屏 1：首页净资产总览。
 struct HomeOverviewView: View {
     @Environment(AppRouter.self) private var router
+    @Environment(QuoteStore.self) private var quoteStore
+    @Environment(QuoteRefreshController.self) private var refreshController
     @Environment(\.appAccent) private var accent
     @Environment(\.colorScheme) private var colorScheme
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
@@ -39,6 +41,9 @@ struct HomeOverviewView: View {
             .padding(.bottom, 32)
         }
         .scrollIndicators(.hidden)
+        .refreshable { [controller = refreshController] in
+            await controller.refresh()
+        }
         .appScreenBackground()
         .toolbar(.hidden, for: .navigationBar)
     }
@@ -154,5 +159,7 @@ struct HomeOverviewView: View {
         HomeOverviewView()
     }
     .environment(AppRouter())
+    .environment(QuoteStore())
+    .environment(QuoteRefreshController())
     .modelContainer(PreviewSeeder.previewContainer())
 }

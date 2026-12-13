@@ -4,6 +4,9 @@ import SwiftData
 /// 根视图：NavigationStack + 全局路由 + 快捷操作弹窗。
 struct ContentView: View {
     @State private var router = AppRouter()
+    @State private var quoteStore = QuoteStore()
+    @State private var refreshController = QuoteRefreshController()
+    @Environment(\.modelContext) private var modelContext
     @AppStorage(SettingsKey.appearanceMode) private var appearanceRaw: String = AppearanceMode.system.rawValue
     @AppStorage(SettingsKey.accentTheme) private var accentRaw: String = AccentTheme.purple.rawValue
 
@@ -23,6 +26,8 @@ struct ContentView: View {
                 }
         }
         .environment(router)
+        .environment(quoteStore)
+        .environment(refreshController)
         .environment(\.appAccent, accent.color)
         .tint(accent.color)
         .preferredColorScheme(appearance.colorScheme)
@@ -33,6 +38,9 @@ struct ContentView: View {
                 .presentationDragIndicator(.hidden)
                 .presentationCornerRadius(Theme.Radius.sheet)
                 .presentationBackground(Color.appBackground)
+        }
+        .onAppear {
+            refreshController.attach(quoteStore: quoteStore, context: modelContext)
         }
     }
 

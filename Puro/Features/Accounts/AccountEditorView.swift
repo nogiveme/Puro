@@ -141,6 +141,10 @@ struct AccountEditorView: View {
         VStack(spacing: 12) {
             decimalField("持仓成本", text: $costText, prefix: "¥")
             decimalField("持仓份额", text: $sharesText, prefix: "份")
+            Text("填写份额后，下拉刷新会用实时价格更新市值")
+                .font(.system(size: 11))
+                .foregroundStyle(Color.appTertiaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(14)
         .appCardStyle(radius: 16)

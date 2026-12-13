@@ -6,6 +6,7 @@ struct InvestmentDetailView: View {
     let accountID: UUID
 
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
+    @Environment(QuoteStore.self) private var quoteStore
     @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
     @State private var editorTarget: AccountEditorTarget?
 
@@ -77,18 +78,30 @@ struct InvestmentDetailView: View {
                 .foregroundStyle(Color.appSecondaryText)
             AmountText(value: account.balance, size: 40, hidden: amountsHidden)
             ChangeChip(text: MoneyFormat.percent(account.dayChangePercent), tint: tint)
+            if let quote = quoteStore.quotes[account.ticker] {
+                Text("现价 \(MoneyFormat.currency(quote.price, decimals: true))")
+                    .font(.appNumber(11, weight: .medium))
+                    .foregroundStyle(Color.appSecondaryText)
+            }
             SparklineView(
-                points: SparklineSeries.points(
-                    ticker: account.ticker,
-                    changePercent: account.dayChangePercent,
-                    count: 24
-                ),
+                points: sparklinePoints(for: account),
                 color: tint,
                 size: CGSize(width: 200, height: 56)
             )
             .padding(.top, 4)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private func sparklinePoints(for account: AssetAccount) -> [Double] {
+        if let quote = quoteStore.quotes[account.ticker], quote.sparkline.count > 1 {
+            return quote.sparkline
+        }
+        return SparklineSeries.points(
+            ticker: account.ticker,
+            changePercent: account.dayChangePercent,
+            count: 24
+        )
     }
 
     private func metrics(_ account: AssetAccount) -> some View {

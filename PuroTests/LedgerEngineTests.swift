@@ -180,4 +180,56 @@ final class LedgerEngineTests: XCTestCase {
         let totals = LedgerEngine.totals(from: accounts)
         XCTAssertEqual(totals[.liquid] ?? 0, 600, accuracy: 0.5)
     }
+
+    // MARK: Phase 3 quotes
+
+    func testApplyingQuotesUpdatesBalanceAndSnapshot() throws {
+        let context = try makeContext()
+        let account = AssetAccount(
+            name: "贵州茅台",
+            category: .investment,
+            subType: .stock,
+            ticker: "600519",
+            balance: 68_400,
+            costBasis: 62_000,
+            shares: 40
+        )
+        try LedgerEngine.createAccount(account, context: context)
+
+        let quote = QuoteResult(
+            ticker: "600519",
+            name: "贵州茅台",
+            price: 1_600,
+            previousClose: 1_580,
+            changePercent: 1.27,
+            sparkline: [1_500, 1_580, 1_600],
+            updatedAt: Date()
+        )
+        try LedgerEngine.applyQuotes(["600519": quote], to: [account], context: context)
+
+        XCTAssertEqual(account.balance, 64_000, accuracy: 0.01)
+        XCTAssertEqual(account.dayChangePercent, 1.27, accuracy: 0.001)
+        let snapshot = try XCTUnwrap(latestSnapshot(in: context))
+        XCTAssertEqual(snapshot.netWorth, 64_000, accuracy: 0.5)
+    }
+
+    func testApplyingQuotesIgnoresNonInvestmentAccounts() throws {
+        let context = try makeContext()
+        let cash = makeAccount("现金", balance: 1_000)
+        try LedgerEngine.createAccount(cash, context: context)
+
+        let quote = QuoteResult(
+            ticker: "",
+            name: "",
+            price: 2,
+            previousClose: 1,
+            changePercent: 1,
+            sparkline: [],
+            updatedAt: Date()
+        )
+        try LedgerEngine.applyQuotes(["": quote], to: [cash], context: context)
+
+        XCTAssertEqual(cash.balance, 1_000, accuracy: 0.001)
+        XCTAssertEqual(cash.dayChangePercent, 0, accuracy: 0.001)
+    }
 }

@@ -273,4 +273,36 @@ enum LedgerEngine {
         try context.save()
         try SnapshotService.capture(day: date, context: context)
     }
+
+    // MARK: - Quotes
+
+    /// 把行情写回持仓：市值 = 现价 × 份额，涨跌幅同步更新，最后刷新今日快照。
+    static func applyQuotes(
+        _ quotes: [String: QuoteResult],
+        to accounts: [AssetAccount],
+        context: ModelContext,
+        date: Date = Date()
+    ) throws {
+        var balanceChanged = false
+        for account in accounts {
+            guard account.category == .investment,
+                  let quote = quotes[account.ticker]
+            else { continue }
+
+            account.dayChangePercent = quote.changePercent
+            account.updatedAt = date
+
+            if account.shares > 0, quote.price > 0 {
+                let newBalance = (quote.price * account.shares * 100).rounded() / 100
+                if abs(newBalance - account.balance) > 0.004 {
+                    account.balance = newBalance
+                    balanceChanged = true
+                }
+            }
+        }
+        try context.save()
+        if balanceChanged {
+            try SnapshotService.capture(day: date, context: context)
+        }
+    }
 }

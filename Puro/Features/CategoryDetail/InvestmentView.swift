@@ -4,6 +4,8 @@ import SwiftData
 /// 屏 4：投资大类，全部 / 股票 / 基金 分段筛选。
 struct InvestmentView: View {
     @Environment(AppRouter.self) private var router
+    @Environment(QuoteStore.self) private var quoteStore
+    @Environment(QuoteRefreshController.self) private var refreshController
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
     @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
     @State private var filter: InvestmentFilter = .all
@@ -35,6 +37,13 @@ struct InvestmentView: View {
 
                 SegmentedTabs(items: InvestmentFilter.allCases, selection: $filter) { $0.title }
 
+                if let message = quoteStore.errorMessage {
+                    Text(message)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color.appNegative)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
                 SectionCard(padding: 0) {
                     VStack(spacing: 0) {
                         ForEach(filteredInvestments) { account in
@@ -57,6 +66,9 @@ struct InvestmentView: View {
             .padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
+        .refreshable { [controller = refreshController] in
+            await controller.refresh()
+        }
         .appScreenBackground()
         .navigationTitle("投资")
         .navigationBarTitleDisplayMode(.inline)
@@ -85,6 +97,16 @@ struct InvestmentView: View {
         }
     }
 
+    private func sparklinePoints(for account: AssetAccount) -> [Double] {
+        if let quote = quoteStore.quotes[account.ticker], quote.sparkline.count > 1 {
+            return quote.sparkline
+        }
+        return SparklineSeries.points(
+            ticker: account.ticker,
+            changePercent: account.dayChangePercent
+        )
+    }
+
     private func row(_ account: AssetAccount) -> some View {
         let tint: Color = account.dayChangePercent >= 0 ? .appPositive : .appNegative
         return Button {
@@ -107,13 +129,7 @@ struct InvestmentView: View {
 
                 Spacer(minLength: 8)
 
-                SparklineView(
-                    points: SparklineSeries.points(
-                        ticker: account.ticker,
-                        changePercent: account.dayChangePercent
-                    ),
-                    color: tint
-                )
+                SparklineView(points: sparklinePoints(for: account), color: tint)
 
                 VStack(alignment: .trailing, spacing: 5) {
                     AmountText(value: account.balance, size: 16, weight: .semibold, hidden: amountsHidden)
@@ -147,5 +163,7 @@ struct InvestmentView: View {
         InvestmentView()
     }
     .environment(AppRouter())
+    .environment(QuoteStore())
+    .environment(QuoteRefreshController())
     .modelContainer(PreviewSeeder.previewContainer())
 }
