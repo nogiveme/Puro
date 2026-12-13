@@ -3,7 +3,7 @@
 个人净资产与资产配置 App，iPhone / iPad，iOS 18+。SwiftUI + SwiftData + Swift Charts，Swift 6 严格并发。界面设计概念来自 "Percento"。
 
 - Bundle ID：`com.hanwei.puro`
-- 当前版本：v1.3（Phase 4）
+- 当前版本：v1.4（Phase 5）
 - 首次启动会注入与设计稿一致的 ¥428,650 演示数据（删除 App 可重置）
 
 ## 当前进度
@@ -14,9 +14,11 @@
 | 2 | 账户新建/编辑/归档、自动记账补记、26 个单元测试 | ✅ 已完成 |
 | 3 | 腾讯 A股/ETF + 东财 5 日 K 线 + 天天基金估值、下拉刷新 | ✅ 已完成 |
 | 4 | CSV 导入导出、分组/规则管理、涨跌颜色、设置中心闭环 | ✅ 已完成 |
-| 5 | Face ID、iCloud 同步、后台刷新、entitlements | ⏳ 待开始 |
+| 5 | Face ID 隐私锁、后台模糊、iCloud/App Groups 容器（含本地回退） | ✅ 已完成* |
 
-已实现的页面：首页净资产、资产分配色块图、流动资金、投资列表、持仓详情、固定资产/应收款/负债通用页、净资产走势与月报、更新余额/转账弹窗、设置中心、账户编辑表单、自定义分组管理、自动记账规则增删改与手动补记。首页与投资页支持下拉刷新真实行情；设置里可切换绿涨红跌/红涨绿跌，并通过系统分享导出 CSV、从文件 App 导入 CSV。
+已实现的页面：首页净资产、资产分配色块图、流动资金、投资列表、持仓详情、固定资产/应收款/负债通用页、净资产走势与月报、更新余额/转账弹窗、设置中心、账户编辑表单、自定义分组管理、自动记账规则增删改与手动补记。首页与投资页支持下拉刷新真实行情；设置里可切换绿涨红跌/红涨绿跌，并通过系统分享导出 CSV、从文件 App 导入 CSV。开启隐私锁后，退到后台/重新进入会用高斯模糊遮住资产数据并要求 Face ID 解锁。
+
+> \* Phase 5 的 Face ID 与 iCloud 共享容器依赖签名能力，需要按下面「一次性配置」在 Mac 上完成。
 
 ### 行情数据源（免 Key）
 
@@ -24,6 +26,24 @@
 - 东财 `push2his.eastmoney.com`：5 日 K 线；不可达时自动回退腾讯 `ifzq.gtimg.cn` K 线
 - 天天基金 `fundgz.1234567.com.cn`：场外基金估值；不可用时回退东财基金净值历史
 - 刷新后按“现价 × 份额”更新持仓市值并刷新今日快照；解析失败不会中断其他标的
+
+### Phase 5 一次性配置（Mac）
+
+代码已就绪，但 Face ID 与 iCloud 依赖签名能力，请在 Mac 上一次性完成：
+
+1. Xcode 打开 `Puro.xcodeproj` → Puro target → Signing & Capabilities：
+   - 添加 **iCloud**，勾选 CloudKit，容器填 `iCloud.com.hanwei.puro`
+   - 添加 **App Groups**，勾选 `group.com.hanwei.puro`
+   - 可选：Background Modes → Background fetch
+2. Info → 添加 `NSFaceIDUsageDescription`，值例如“用于解锁 Puro 的资产数据”。
+3. 将仓库里的 `Config/Puro.entitlements` 设为 Code Signing Entitlements（或让 Xcode 能力页自动生成）。
+4. 提交 `Puro.xcodeproj` 与 entitlements 改动，再打一个 `build-N` tag。
+
+行为说明：
+
+- 检测到 App Group 容器时，SwiftData 使用共享容器并开启 CloudKit 自动同步；否则（CI、未配置签名）自动回退本地容器，不会崩溃。
+- 缺少 `NSFaceIDUsageDescription` 时 Face ID 自动禁用（设置页会提示），后台模糊仍随隐私开关工作。
+- 从本地容器切到共享容器会创建一份新的空库，首次启动会重新注入演示数据。
 
 ## 工程结构
 
@@ -33,8 +53,8 @@ Puro/
 ├── ContentView.swift             # NavigationStack、路由、快捷弹窗
 ├── Core/                         # AppRouter、Route、容器工厂、金额格式化、CSV 编解码
 ├── Models/                       # @Model：账户、流水、快照、分组、规则 + PreviewSeeder
-├── Services/                     # LedgerEngine、SnapshotService、RecurringEngine、QuoteService/QuoteStore、CSVService
-├── DesignSystem/                 # Theme 明暗色 token + 比例色带/走势线/键盘/Treemap
+├── Services/                     # LedgerEngine、SnapshotService、RecurringEngine、QuoteService/QuoteStore、CSVService、PrivacyManager
+├── DesignSystem/                 # Theme 明暗色 token + 色带/走势线/键盘/Treemap/隐私遮罩
 └── Features/                     # Overview / CategoryDetail / Analytics / QuickAction / Accounts / Settings
 
 PuroTests/
@@ -43,6 +63,7 @@ PuroTests/
 ├── LedgerEngineTests.swift       # 余额更新、复式转账净值不变、余额不足、归档与历史快照、行情写回
 ├── SnapshotServiceTests.swift    # 同日幂等、断档补全、区间筛选
 ├── RecurringEngineTests.swift    # 到期补记、跨期补记、停用/未来规则跳过
+├── PrivacyManagerTests.swift     # 隐私开关、后台锁定、解锁成功/失败/异常
 ├── QuoteParserTests.swift        # 腾讯 GBK 报码、东财/腾讯 K 线、基金估值与净值历史、异常报文
 └── CSVServiceTests.swift         # BOM/CRLF/引号转义、表头校验、导入落库与快照、异常行跳过
 ```

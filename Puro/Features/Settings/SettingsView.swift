@@ -53,7 +53,7 @@ struct SettingsView: View {
 
                 VStack(spacing: 4) {
                     Text("Puro v1.0")
-                    Text("Phase 4 · 本地数据与 CSV 闭环")
+                    Text("Phase 5 · 隐私锁与 iCloud 同步")
                 }
                 .font(.system(size: 12))
                 .foregroundStyle(Color.appTertiaryText)
