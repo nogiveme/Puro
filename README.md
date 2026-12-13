@@ -3,7 +3,7 @@
 个人净资产与资产配置 App，iPhone / iPad，iOS 18+。SwiftUI + SwiftData + Swift Charts，Swift 6 严格并发。界面设计概念来自 "Percento"。
 
 - Bundle ID：`com.hanwei.puro`
-- 当前版本：v1.1（Phase 2）
+- 当前版本：v1.2（Phase 3）
 - 首次启动会注入与设计稿一致的 ¥428,650 演示数据（删除 App 可重置）
 
 ## 当前进度
@@ -12,11 +12,18 @@
 | --- | --- | --- |
 | 1 | 数据模型 + 设计系统 + 8 屏明暗 UI 复刻 + 演示数据 | ✅ 已完成 |
 | 2 | 账户新建/编辑/归档、自动记账补记、26 个单元测试 | ✅ 已完成 |
-| 3 | 腾讯 / 东财 / 天天基金免费行情 + 下拉刷新 | ⏳ 待开始 |
+| 3 | 腾讯 A股/ETF + 东财 5 日 K 线 + 天天基金估值、下拉刷新 | ✅ 已完成 |
 | 4 | CSV 导入导出 + 设置中心闭环 | ⏳ 待开始 |
 | 5 | Face ID、iCloud 同步、后台刷新、entitlements | ⏳ 待开始 |
 
-已实现的页面：首页净资产、资产分配色块图、流动资金、投资列表、持仓详情、固定资产/应收款/负债通用页、净资产走势与月报、更新余额/转账弹窗、设置中心、账户编辑表单、自动记账规则列表（含手动补记）。
+已实现的页面：首页净资产、资产分配色块图、流动资金、投资列表、持仓详情、固定资产/应收款/负债通用页、净资产走势与月报、更新余额/转账弹窗、设置中心、账户编辑表单、自动记账规则列表（含手动补记）。首页与投资页支持下拉刷新真实行情。
+
+### 行情数据源（免 Key）
+
+- 腾讯 `qt.gtimg.cn`：A 股/ETF 实时价格与涨跌幅（GB18030 解码）
+- 东财 `push2his.eastmoney.com`：5 日 K 线；不可达时自动回退腾讯 `ifzq.gtimg.cn` K 线
+- 天天基金 `fundgz.1234567.com.cn`：场外基金估值；不可用时回退东财基金净值历史
+- 刷新后按“现价 × 份额”更新持仓市值并刷新今日快照；解析失败不会中断其他标的
 
 ## 工程结构
 
@@ -26,16 +33,17 @@ Puro/
 ├── ContentView.swift             # NavigationStack、路由、快捷弹窗
 ├── Core/                         # AppRouter、Route、容器工厂、金额格式化
 ├── Models/                       # @Model：账户、流水、快照、分组、规则 + PreviewSeeder
-├── Services/                     # LedgerEngine（余额/复式转账/账户生命周期）、SnapshotService、RecurringEngine
+├── Services/                     # LedgerEngine、SnapshotService、RecurringEngine、QuoteService/QuoteStore
 ├── DesignSystem/                 # Theme 明暗色 token + 比例色带/走势线/键盘/Treemap
 └── Features/                     # Overview / CategoryDetail / Analytics / QuickAction / Accounts / Settings
 
 PuroTests/
 ├── PuroTests.swift               # bundle id、最低系统版本、根视图冒烟测试
 ├── SeedDataTests.swift           # 演示数据净值/分类/快照锚点、格式化、Treemap 面积守恒
-├── LedgerEngineTests.swift       # 余额更新、复式转账净值不变、余额不足、归档与历史快照
+├── LedgerEngineTests.swift       # 余额更新、复式转账净值不变、余额不足、归档与历史快照、行情写回
 ├── SnapshotServiceTests.swift    # 同日幂等、断档补全、区间筛选
-└── RecurringEngineTests.swift    # 到期补记、跨期补记、停用/未来规则跳过
+├── RecurringEngineTests.swift    # 到期补记、跨期补记、停用/未来规则跳过
+└── QuoteParserTests.swift        # 腾讯 GBK 报码、东财/腾讯 K 线、基金估值与净值历史、异常报文
 ```
 
 工程使用 Xcode 文件系统同步组：**新增 `.swift` 直接放进 `Puro/` 或 `PuroTests/` 即可，不要手动改 `project.pbxproj`**。
