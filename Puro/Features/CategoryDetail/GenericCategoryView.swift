@@ -7,6 +7,7 @@ struct GenericCategoryView: View {
 
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
     @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
+    @State private var editorTarget: AccountEditorTarget?
 
     private var items: [AssetAccount] {
         accounts.filter { !$0.isArchived && $0.category == category }
@@ -40,13 +41,21 @@ struct GenericCategoryView: View {
                 SectionCard(padding: 0) {
                     VStack(spacing: 0) {
                         ForEach(items) { account in
-                            row(account)
+                            Button {
+                                editorTarget = AccountEditorTarget(
+                                    category: category,
+                                    account: account
+                                )
+                            } label: {
+                                row(account)
+                            }
+                            .buttonStyle(.plain)
                             if account.id != items.last?.id {
                                 SettingsDivider()
                             }
                         }
                         if items.isEmpty {
-                            Text("暂无\(category.title)账户")
+                            Text("暂无\(category.title)账户，点右上角 + 新建")
                                 .font(.system(size: 14))
                                 .foregroundStyle(Color.appSecondaryText)
                                 .frame(maxWidth: .infinity)
@@ -55,7 +64,7 @@ struct GenericCategoryView: View {
                     }
                 }
 
-                Text("Phase 2 起支持新增与编辑这里的账户")
+                Text("Phase 2 起支持点击账户编辑或归档")
                     .font(.system(size: 12))
                     .foregroundStyle(Color.appTertiaryText)
                     .padding(.top, 4)
@@ -73,6 +82,22 @@ struct GenericCategoryView: View {
             ToolbarItem(placement: .topBarLeading) {
                 NavigationBackButton()
             }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    editorTarget = AccountEditorTarget(category: category, account: nil)
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(category.tint)
+                }
+                .accessibilityLabel("新增账户")
+            }
+        }
+        .sheet(item: $editorTarget) { target in
+            AccountEditorView(category: target.category, account: target.account)
+                .presentationDetents([.large])
+                .presentationCornerRadius(Theme.Radius.sheet)
+                .presentationBackground(Color.appBackground)
         }
     }
 
@@ -102,6 +127,7 @@ struct GenericCategoryView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
+        .contentShape(Rectangle())
     }
 }
 

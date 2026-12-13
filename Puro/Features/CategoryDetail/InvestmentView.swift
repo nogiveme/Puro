@@ -7,6 +7,7 @@ struct InvestmentView: View {
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
     @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
     @State private var filter: InvestmentFilter = .all
+    @State private var editorTarget: AccountEditorTarget?
 
     private var investments: [AssetAccount] {
         accounts.filter { !$0.isArchived && $0.category == .investment }
@@ -65,6 +66,22 @@ struct InvestmentView: View {
             ToolbarItem(placement: .topBarLeading) {
                 NavigationBackButton()
             }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    editorTarget = AccountEditorTarget(category: .investment, account: nil)
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(AssetCategory.investment.tint)
+                }
+                .accessibilityLabel("新增持仓")
+            }
+        }
+        .sheet(item: $editorTarget) { target in
+            AccountEditorView(category: target.category, account: target.account)
+                .presentationDetents([.large])
+                .presentationCornerRadius(Theme.Radius.sheet)
+                .presentationBackground(Color.appBackground)
         }
     }
 
@@ -112,6 +129,16 @@ struct InvestmentView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            Button {
+                editorTarget = AccountEditorTarget(
+                    category: .investment,
+                    account: account
+                )
+            } label: {
+                Label("编辑账户", systemImage: "pencil")
+            }
+        }
     }
 }
 

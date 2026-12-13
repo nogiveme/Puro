@@ -36,6 +36,10 @@ enum AppEnvironment {
             // 单元测试宿主 App 不需要演示数据，避免拖慢 CI。
             if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
                 try PreviewSeeder.seedIfNeeded(in: container)
+                let context = container.mainContext
+                try? SnapshotService.backfill(context: context)
+                _ = try? RecurringEngine.applyDueRules(context: context)
+                try? SnapshotService.captureToday(context: context)
             }
             return container
         } catch {

@@ -56,6 +56,8 @@ struct ContentView: View {
             TrendAndReportView()
         case .settings:
             SettingsView()
+        case .recurringRules:
+            RecurringRulesView()
         }
     }
 }

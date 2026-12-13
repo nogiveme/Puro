@@ -7,6 +7,7 @@ struct InvestmentDetailView: View {
 
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
     @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
+    @State private var editorTarget: AccountEditorTarget?
 
     private var account: AssetAccount? {
         accounts.first { $0.id == accountID }
@@ -42,6 +43,29 @@ struct InvestmentDetailView: View {
             ToolbarItem(placement: .topBarLeading) {
                 NavigationBackButton(label: "投资")
             }
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button {
+                        guard let current = account else { return }
+                        editorTarget = AccountEditorTarget(
+                            category: .investment,
+                            account: current
+                        )
+                    } label: {
+                        Label("编辑持仓", systemImage: "pencil")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Color.appSecondaryText)
+                }
+            }
+        }
+        .sheet(item: $editorTarget) { target in
+            AccountEditorView(category: target.category, account: target.account)
+                .presentationDetents([.large])
+                .presentationCornerRadius(Theme.Radius.sheet)
+                .presentationBackground(Color.appBackground)
         }
     }
 

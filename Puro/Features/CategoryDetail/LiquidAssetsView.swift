@@ -10,6 +10,7 @@ struct LiquidAssetsView: View {
 
     @State private var isSearching = false
     @State private var searchText = ""
+    @State private var editorTarget: AccountEditorTarget?
 
     private var liquidAccounts: [AssetAccount] {
         accounts.filter { !$0.isArchived && $0.category == .liquid }
@@ -48,7 +49,12 @@ struct LiquidAssetsView: View {
                 SectionCard(padding: 0) {
                     VStack(spacing: 0) {
                         ForEach(filteredAccounts) { account in
-                            row(account)
+                            Button {
+                                editorTarget = AccountEditorTarget(category: .liquid, account: account)
+                            } label: {
+                                row(account)
+                            }
+                            .buttonStyle(.plain)
                             if account.id != filteredAccounts.last?.id {
                                 SettingsDivider()
                             }
@@ -73,7 +79,16 @@ struct LiquidAssetsView: View {
             ToolbarItem(placement: .topBarLeading) {
                 NavigationBackButton()
             }
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button {
+                    editorTarget = AccountEditorTarget(category: .liquid, account: nil)
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(tint)
+                }
+                .accessibilityLabel("新增账户")
+
                 Button {
                     withAnimation(.easeInOut(duration: 0.18)) {
                         isSearching.toggle()
@@ -89,6 +104,12 @@ struct LiquidAssetsView: View {
         }
         .safeAreaInset(edge: .bottom) {
             footerButtons
+        }
+        .sheet(item: $editorTarget) { target in
+            AccountEditorView(category: target.category, account: target.account)
+                .presentationDetents([.large])
+                .presentationCornerRadius(Theme.Radius.sheet)
+                .presentationBackground(Color.appBackground)
         }
     }
 
@@ -122,6 +143,7 @@ struct LiquidAssetsView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
+        .contentShape(Rectangle())
     }
 
     private var emptyState: some View {

@@ -144,7 +144,7 @@ struct SettingsView: View {
     private var autoCard: some View {
         SettingsCard {
             Button {
-                comingSoon = .recurring
+                router.push(.recurringRules)
             } label: {
                 SettingsRow(symbol: "calendar.badge.clock", title: "自动记账与提醒", tint: AccentTheme.orange.color) {
                     HStack(spacing: 4) {
@@ -219,21 +219,18 @@ struct SettingsView: View {
 
     enum ComingSoonTopic: String, Identifiable {
         case groups
-        case recurring
 
         var id: String { rawValue }
 
         var title: String {
             switch self {
             case .groups: "自定义分组"
-            case .recurring: "自动记账与提醒"
             }
         }
 
         var message: String {
             switch self {
             case .groups: "Phase 4 支持新建、重命名与配色管理。"
-            case .recurring: "Phase 2 起按规则自动生成流水并执行。"
             }
         }
     }

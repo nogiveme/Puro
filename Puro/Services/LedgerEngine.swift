@@ -37,7 +37,7 @@ struct PortfolioSummary: Sendable {
 
 // MARK: - Errors
 
-enum LedgerError: LocalizedError {
+enum LedgerError: LocalizedError, Equatable {
     case invalidAmount
     case sameAccount
     case insufficientFunds
@@ -176,6 +176,100 @@ enum LedgerEngine {
                 counterparty: from
             )
         )
+        try context.save()
+        try SnapshotService.capture(day: date, context: context)
+    }
+
+    // MARK: - Account lifecycle
+
+    /// 新建账户：写入初始余额调整流水并刷新今日快照。
+    static func createAccount(
+        _ account: AssetAccount,
+        context: ModelContext,
+        date: Date = Date()
+    ) throws {
+        context.insert(account)
+        if abs(account.balance) > 0.004 {
+            context.insert(
+                BalanceRecord(
+                    account: account,
+                    delta: account.balance,
+                    resultingBalance: account.balance,
+                    type: .adjustment,
+                    note: "初始余额",
+                    date: date
+                )
+            )
+        }
+        try context.save()
+        try SnapshotService.capture(day: date, context: context)
+    }
+
+    /// 编辑账户资料与余额；只有余额变化才写流水并刷新快照。
+    static func updateAccount(
+        account: AssetAccount,
+        name: String,
+        institution: String,
+        ticker: String,
+        subType: InvestmentSubType,
+        costBasis: Double,
+        shares: Double,
+        newBalance: Double,
+        note: String,
+        context: ModelContext,
+        date: Date = Date()
+    ) throws {
+        guard newBalance >= 0, costBasis >= 0, shares >= 0 else {
+            throw LedgerError.invalidAmount
+        }
+
+        account.name = name
+        account.institution = institution
+        account.ticker = ticker
+        account.subTypeRaw = subType.rawValue
+        account.costBasis = costBasis
+        account.shares = shares
+        account.updatedAt = date
+
+        let delta = newBalance - account.balance
+        if abs(delta) > 0.004 {
+            account.balance = newBalance
+            context.insert(
+                BalanceRecord(
+                    account: account,
+                    delta: delta,
+                    resultingBalance: newBalance,
+                    type: .balanceUpdate,
+                    note: note,
+                    date: date
+                )
+            )
+            try context.save()
+            try SnapshotService.capture(day: date, context: context)
+        } else {
+            try context.save()
+        }
+    }
+
+    /// 归档：从当前净资产里移除，历史快照保持不变。
+    static func archive(
+        account: AssetAccount,
+        context: ModelContext,
+        date: Date = Date()
+    ) throws {
+        account.isArchived = true
+        account.updatedAt = date
+        try context.save()
+        try SnapshotService.capture(day: date, context: context)
+    }
+
+    static func unarchive(
+        account: AssetAccount,
+        context: ModelContext,
+        date: Date = Date()
+    ) throws {
+        account.isArchived = false
+        account.updatedAt = date
         try context.save()
         try SnapshotService.capture(day: date, context: context)
     }
