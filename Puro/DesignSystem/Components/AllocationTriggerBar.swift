@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// 首页底部的资产分配触发条：彩色比例段 + 按住上滑/轻点打开色块图。
+/// 首页底部凸起的资产分配触发块：像抽屉把手一样从屏幕底部伸出，
+/// 按住上滑（或轻点）打开资产分配色块图。
 struct AllocationTriggerBar: View {
     struct Segment: Identifiable {
         let id: String
@@ -14,7 +15,21 @@ struct AllocationTriggerBar: View {
     @State private var dragOffset: CGFloat = 0
 
     var body: some View {
-        VStack(spacing: 9) {
+        HStack {
+            Spacer(minLength: 0)
+            drawerBlock
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 8)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var drawerBlock: some View {
+        VStack(spacing: 8) {
+            Capsule()
+                .fill(Color.appTertiaryText.opacity(0.55))
+                .frame(width: 36, height: 4)
+
             GeometryReader { proxy in
                 let total = max(segments.reduce(0) { $0 + max($1.value, 0) }, 1)
                 let gap: CGFloat = 3
@@ -32,14 +47,14 @@ struct AllocationTriggerBar: View {
             }
             .frame(height: 6)
 
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 Text("资产分配")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Color.appPrimaryText)
 
-                Spacer()
+                Spacer(minLength: 12)
 
-                Text("按住上滑查看")
+                Text("按住上滑")
                     .font(.system(size: 11))
                     .foregroundStyle(Color.appSecondaryText)
 
@@ -48,13 +63,22 @@ struct AllocationTriggerBar: View {
                     .foregroundStyle(Color.appTertiaryText)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 11)
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+        .padding(.bottom, 18)
+        .frame(width: 250)
         .background(
-            Color.appCard,
-            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+            UnevenRoundedRectangle(
+                topLeadingRadius: 20,
+                bottomLeadingRadius: 0,
+                bottomTrailingRadius: 0,
+                topTrailingRadius: 20,
+                style: .continuous
+            )
+            .fill(Color.appCard)
+            .shadow(color: Color.black.opacity(0.08), radius: 14, x: 0, y: -2)
+            .ignoresSafeArea(edges: .bottom)
         )
-        .shadow(color: Color.black.opacity(0.06), radius: 12, x: 0, y: 4)
         .offset(y: dragOffset)
         .contentShape(Rectangle())
         .gesture(
@@ -77,9 +101,5 @@ struct AllocationTriggerBar: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel("资产分配，按住上滑查看")
         .accessibilityAction { onOpen() }
-        .padding(.horizontal, Theme.Spacing.screen)
-        .padding(.top, 6)
-        .padding(.bottom, 8)
-        .background(Color.appBackground.opacity(0.94))
     }
 }
