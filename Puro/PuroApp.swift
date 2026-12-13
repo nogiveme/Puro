@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 
 @main
 struct PuroApp: App {
@@ -6,5 +7,6 @@ struct PuroApp: App {
         WindowGroup {
             ContentView()
         }
+        .modelContainer(AppEnvironment.container)
     }
 }

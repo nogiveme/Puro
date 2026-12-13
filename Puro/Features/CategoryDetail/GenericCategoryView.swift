@@ -1,0 +1,114 @@
+import SwiftUI
+import SwiftData
+
+/// 固定资产 / 应收款 / 负债的通用明细页。
+struct GenericCategoryView: View {
+    let category: AssetCategory
+
+    @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
+    @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
+
+    private var items: [AssetAccount] {
+        accounts.filter { !$0.isArchived && $0.category == category }
+    }
+
+    private var total: Double {
+        items.reduce(0) { $0 + $1.balance }
+    }
+
+    private var caption: String {
+        switch category {
+        case .liability: "待偿还总额"
+        case .fixed: "固定资产总额"
+        case .receivable: "应收账款总额"
+        default: "资产总额"
+        }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 18) {
+                VStack(spacing: 6) {
+                    AmountText(value: total, size: 40, hidden: amountsHidden)
+                    Text(caption)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Color.appSecondaryText)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, 6)
+
+                SectionCard(padding: 0) {
+                    VStack(spacing: 0) {
+                        ForEach(items) { account in
+                            row(account)
+                            if account.id != items.last?.id {
+                                SettingsDivider()
+                            }
+                        }
+                        if items.isEmpty {
+                            Text("暂无\(category.title)账户")
+                                .font(.system(size: 14))
+                                .foregroundStyle(Color.appSecondaryText)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 36)
+                        }
+                    }
+                }
+
+                Text("Phase 2 起支持新增与编辑这里的账户")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.appTertiaryText)
+                    .padding(.top, 4)
+            }
+            .padding(.horizontal, Theme.Spacing.screen)
+            .padding(.bottom, 24)
+        }
+        .scrollIndicators(.hidden)
+        .appScreenBackground()
+        .navigationTitle(category.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Color.appBackground, for: .navigationBar)
+        .navigationBarBackButtonHidden(true)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                NavigationBackButton()
+            }
+        }
+    }
+
+    private func row(_ account: AssetAccount) -> some View {
+        HStack(spacing: 12) {
+            ZStack {
+                Circle()
+                    .fill(category.tint.opacity(0.14))
+                Image(systemName: account.symbolName)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(category.tint)
+            }
+            .frame(width: 34, height: 34)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(account.name)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Color.appPrimaryText)
+                Text(account.institution.isEmpty ? category.subtitle : account.institution)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.appSecondaryText)
+            }
+
+            Spacer(minLength: 8)
+
+            AmountText(value: account.balance, size: 16, weight: .semibold, hidden: amountsHidden)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+    }
+}
+
+#Preview {
+    NavigationStack {
+        GenericCategoryView(category: .liability)
+    }
+    .navigationBarBackButtonHidden(false)
+    .modelContainer(PreviewSeeder.previewContainer())
+}

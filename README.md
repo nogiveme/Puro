@@ -1,10 +1,45 @@
 # Puro
 
-A SwiftUI starter for iPhone and iPad running iOS 18 or later. The app uses Swift 6 and the bundle ID `com.hanwei.puro`.
+个人净资产与资产配置 App，iPhone / iPad，iOS 18+。SwiftUI + SwiftData + Swift Charts，Swift 6 严格并发。界面设计概念来自 "Percento"。
 
-## Develop on Windows
+- Bundle ID：`com.hanwei.puro`
+- 当前版本：v1.0（Phase 1）
+- 首次启动会注入与设计稿一致的 ¥428,650 演示数据（删除 App 可重置）
 
-Install [Git for Windows](https://git-scm.com/download/win) and a code editor. In PowerShell, clone the repository once.
+## 当前进度
+
+| Phase | 内容 | 状态 |
+| --- | --- | --- |
+| 1 | 数据模型 + 设计系统 + 8 屏明暗 UI 复刻 + 演示数据 | ✅ 已完成 |
+| 2 | 账本引擎测试、账户增删改、自动记账规则 | ⏳ 待开始 |
+| 3 | 腾讯 / 东财 / 天天基金免费行情 + 下拉刷新 | ⏳ 待开始 |
+| 4 | CSV 导入导出 + 设置中心闭环 | ⏳ 待开始 |
+| 5 | Face ID、iCloud 同步、后台刷新、entitlements | ⏳ 待开始 |
+
+已实现的页面：首页净资产、资产分配色块图、流动资金、投资列表、持仓详情、固定资产/应收款/负债通用页、净资产走势与月报、更新余额/转账弹窗、设置中心。
+
+## 工程结构
+
+```text
+Puro/
+├── PuroApp.swift                 # SwiftData 容器 + 首启演示数据
+├── ContentView.swift             # NavigationStack、路由、快捷弹窗
+├── Core/                         # AppRouter、Route、容器工厂、金额格式化
+├── Models/                       # @Model：账户、流水、快照、分组、规则 + PreviewSeeder
+├── Services/                     # LedgerEngine（余额/复式转账）、SnapshotService
+├── DesignSystem/                 # Theme 明暗色 token + 比例色带/走势线/键盘/Treemap
+└── Features/                     # Overview / CategoryDetail / Analytics / QuickAction / Settings
+
+PuroTests/
+├── PuroTests.swift               # bundle id、最低系统版本、根视图冒烟测试
+└── SeedDataTests.swift           # 演示数据净值/分类/快照锚点、格式化、Treemap 面积守恒
+```
+
+工程使用 Xcode 文件系统同步组：**新增 `.swift` 直接放进 `Puro/` 或 `PuroTests/` 即可，不要手动改 `project.pbxproj`**。
+
+## 在 Windows 上开发
+
+安装 [Git for Windows](https://git-scm.com/download/win) 和任意编辑器，克隆仓库后直接改代码。Windows 无法编译 SwiftUI 或运行 iOS 模拟器，编译与测试交给云端。
 
 ```powershell
 git clone https://github.com/nogiveme/Puro.git
@@ -12,43 +47,53 @@ cd Puro
 code .
 ```
 
-Edit `Puro/ContentView.swift` to change the first screen. Add app sources under `Puro/` and XCTest files under `PuroTests/`. Xcode synchronizes both folders automatically. The Windows Swift toolchain is optional and cannot compile SwiftUI or run the iOS simulator.
-
-After editing, review your changes and push them. Authenticate with your GitHub account when prompted.
+编辑后提交并推送：
 
 ```powershell
 git status
 git add Puro PuroTests
 git diff --cached
-git commit -m "Update the home screen"
+git commit -m "Add asset overview screen"
 git push origin main
 ```
 
-Open [Actions](https://github.com/nogiveme/Puro/actions/workflows/ios.yml) and select your commit. Each branch push, pull request or manual run builds the app and executes the tests on an available iPhone simulator on macOS. The runner selects the newest installed iOS runtime at or above 18. It does not guarantee testing on iOS 18 itself. On a Mac with Xcode, run `bash Scripts/test-ios.sh` or select an iOS 18 simulator and press Command-U.
+每个分支 push、PR 或手动触发都会运行 [GitHub Actions](https://github.com/nogiveme/Puro/actions/workflows/ios.yml)：在 macOS 上选择最新的 iOS 18+ iPhone 模拟器并执行 `xcodebuild test`。纯文档提交可以加 `[skip ci]` 跳过。
 
-The repository is public. Keep signing keys, provisioning profiles, passwords and API tokens out of Git.
+## 在 Mac 上本地验证
 
-## Set up Apple distribution once on a Mac
+装有 Xcode 的 Mac 可以直接跑：
 
-1. Sign in to Xcode with an active [Apple Developer Program](https://developer.apple.com/programs/) account. Open `Puro.xcodeproj` and choose the shared Puro scheme.
-2. Under Signing & Capabilities, select your paid team for Puro and PuroTests. Keep automatic signing enabled. Confirm the app ID is available to your team. Commit and push the project settings to main before building in the cloud.
-3. In Xcode, choose Product → Xcode Cloud → Create Workflow. Authorize access to nogiveme/Puro and select or create the iOS app record for `com.hanwei.puro`. Use an available App Store name and a unique SKU.
-4. Configure an iOS Archive action for the Puro scheme with TestFlight distribution. Remove the default Branch Changes trigger to conserve compute hours. Under Tag Changes, select tags starting with `build-`. Run the initial build and review it in [App Store Connect](https://appstoreconnect.apple.com/).
-5. In TestFlight, create an internal group, add your App Store Connect user and assign the processed build. Answer any export compliance questions. In the Xcode Cloud workflow, add a TestFlight Internal Testing post-action for that group for future builds.
-6. Install TestFlight on your iPhone, accept the invitation, install Puro and verify it opens. Replace the placeholder P icon before a public release.
+```bash
+bash Scripts/test-ios.sh
+```
 
-See Apple's [first workflow guide](https://developer.apple.com/documentation/xcode/configuring-your-first-xcode-cloud-workflow) and [start conditions](https://developer.apple.com/documentation/xcode/configuring-start-conditions).
+或打开 `Puro.xcodeproj`，选择 Puro scheme，按 Command-U。
 
-## Send a tested commit to TestFlight from Windows
+## Apple 分发配置（只需一次）
 
-After Apple setup, wait for the green GitHub check on the commit you want. Confirm the commit below matches it, then push a fresh tag. Use a new number each time.
+1. 用付费 [Apple Developer Program](https://developer.apple.com/programs/) 账号登录 Xcode，打开 `Puro.xcodeproj`，选择共享的 Puro scheme。
+2. Signing & Capabilities 里为 Puro 和 PuroTests 选择团队，保持自动签名；确认 `com.hanwei.puro` 这个 App ID 可用。把工程设置提交到 main。
+3. 在 Xcode 里 Product → Xcode Cloud → Create Workflow，授权 nogiveme/Puro，为 `com.hanwei.puro` 选择或创建 App Store 记录。
+4. 配置 iOS Archive 动作 + TestFlight 分发；删除默认的 Branch Changes 触发器以节省额度；Tag Changes 选择以 `build-` 开头的 tag。
+5. 在 TestFlight 建内部测试组并加入自己，处理出口合规问题；后续构建加 TestFlight Internal Testing post-action。
+6. 手机安装 TestFlight，接受邀请，安装 Puro 验证启动。
+
+参考：[配置首个 Xcode Cloud workflow](https://developer.apple.com/documentation/xcode/configuring-your-first-xcode-cloud-workflow)、[启动条件](https://developer.apple.com/documentation/xcode/configuring-start-conditions)。
+
+## 把已验证的提交发到 TestFlight
+
+等 GitHub 上目标提交的检查变绿，确认 commit 一致后打 tag：
 
 ```powershell
 git switch main
 git pull --ff-only
 git log -1 --oneline
-git tag build-001
-git push origin build-001
+git tag build-1
+git push origin build-1
 ```
 
-Follow the archive in App Store Connect → Xcode Cloud. A tag only triggers distribution after the Apple workflow is configured. GitHub Actions runs simulator checks only and never uploads to Apple.
+GitHub Actions 只做模拟器验证，从不上传 Apple；tag 会触发 Xcode Cloud 打包，在 App Store Connect → Xcode Cloud 里查看进度。
+
+## 安全约定
+
+仓库是公开的：不要提交签名证书、provisioning profile、密码、API token。Phase 1～4 仅使用本地 SwiftData 与免 Key 公开接口；需要 iCloud / App Groups / Face ID 权限的配置统一在 Phase 5 收口。
