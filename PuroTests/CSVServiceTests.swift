@@ -19,7 +19,7 @@ final class CSVServiceTests: XCTestCase {
             CSVAccountRow(name: "招行", category: .liquid, balance: 42_500)
         ])
         XCTAssertTrue(csv.hasPrefix("\u{FEFF}"))
-        XCTAssertTrue(csv.contains("type,name,category,ticker,institution,balance"))
+        XCTAssertTrue(csv.contains("type,name,category,subType,ticker,institution,balance"))
         XCTAssertTrue(csv.contains("account,招行,liquid"))
     }
 

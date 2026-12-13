@@ -30,7 +30,7 @@ enum CSVError: LocalizedError, Equatable {
 enum CSVService {
 
     static let header = [
-        "type", "name", "category", "ticker", "institution",
+        "type", "name", "category", "subType", "ticker", "institution",
         "balance", "costBasis", "shares", "group", "note", "archived",
     ]
 
@@ -65,6 +65,7 @@ enum CSVService {
                 "account",
                 row.name,
                 row.category.rawValue,
+                row.subType.rawValue,
                 row.ticker,
                 row.institution,
                 number(row.balance),
