@@ -257,9 +257,9 @@ struct AccountEditorView: View {
         .onChange(of: searchModel.quote) { _, quote in
             guard let quote else { return }
             let normalizedTicker = ticker.trimmingCharacters(in: .whitespacesAndNewlines)
-            if quote.ticker == normalizedTicker {
-                name = quote.name
-            }
+            // 基金兜底行情没有名称（name == ticker），不要覆盖搜索得到的标的名称。
+            guard quote.ticker == normalizedTicker, quote.name != quote.ticker else { return }
+            name = quote.name
         }
     }
 
