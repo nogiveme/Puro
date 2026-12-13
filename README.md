@@ -3,7 +3,7 @@
 个人净资产与资产配置 App，iPhone / iPad，iOS 18+。SwiftUI + SwiftData + Swift Charts，Swift 6 严格并发。界面设计概念来自 "Percento"。
 
 - Bundle ID：`com.hanwei.puro`
-- 当前版本：v1.4（Phase 5）
+- 当前版本：v1.5（build-6 交互修订）
 - 首次启动会注入与设计稿一致的 ¥428,650 演示数据（删除 App 可重置）
 
 ## 当前进度
@@ -19,6 +19,14 @@
 已实现的页面：首页净资产、资产分配色块图、流动资金、投资列表、持仓详情、固定资产/应收款/负债通用页、净资产走势与月报、更新余额/转账弹窗、设置中心、账户编辑表单、自定义分组管理、自动记账规则增删改与手动补记。首页与投资页支持下拉刷新真实行情；设置里可切换绿涨红跌/红涨绿跌，并通过系统分享导出 CSV、从文件 App 导入 CSV。开启隐私锁后，退到后台/重新进入会用高斯模糊遮住资产数据并要求 Face ID 解锁。
 
 > \* Phase 5 的 Face ID 与 iCloud 共享容器依赖签名能力，需要按下面「一次性配置」在 Mac 上完成。
+
+### 交互修订（build-6）
+
+- **首页统一为暗色卡片样式**：明亮/暗黑模式都使用卡片内左侧色条 + 分类占比胶囊，不再有明亮模式专属的左侧色带。
+- **资产分配入口下移**：首页底部新增彩色比例触发条，按住上滑（或轻点）以 sheet 打开铺满全屏的资产分配色块图。
+- **标的自动搜索**：投资账户编辑时输入代码/名称即自动请求东财搜索建议，展示“名称 + 代码 + 市场 + 类型”列表；选中后自动填入代码/名称/类别，并通过行情接口显示现价校验。
+- **投资账户体系**：持仓从属于投资账户（券商/基金平台），编辑时可选“默认账户”或已有账户；投资页顶部新增账户切换按钮（默认账户显示全部持仓），并支持新建/重命名/删除投资账户。持仓展示名称取标的名称并自动获取。
+- **流动资金机构选择**：机构改为图标列表选择器（银行/支付宝/微信/现金等），支持搜索，顶部始终保留“自定义”入口。
 
 ### 行情数据源（免 Key）
 
@@ -54,8 +62,9 @@ Puro/
 ├── Core/                         # AppRouter、Route、容器工厂、金额格式化、CSV 编解码
 ├── Models/                       # @Model：账户、流水、快照、分组、规则 + PreviewSeeder
 ├── Services/                     # LedgerEngine、SnapshotService、RecurringEngine、QuoteService/QuoteStore、CSVService、PrivacyManager
-├── DesignSystem/                 # Theme 明暗色 token + 色带/走势线/键盘/Treemap/隐私遮罩
+├── DesignSystem/                 # Theme 明暗色 token + 分配触发条/走势线/键盘/Treemap/隐私遮罩
 └── Features/                     # Overview / CategoryDetail / Analytics / QuickAction / Accounts / Settings
+                                  # Accounts 内含标的搜索、机构选择与投资账户管理
 
 PuroTests/
 ├── PuroTests.swift               # bundle id、最低系统版本、根视图冒烟测试

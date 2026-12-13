@@ -136,8 +136,8 @@ enum CSVService {
                     costBasis: Double(value(row, "costbasis")) ?? 0,
                     shares: Double(value(row, "shares")) ?? 0,
                     groupName: value(row, "group"),
-                    investmentAccountName: value(row, "investmentaccount"),
                     note: value(row, "note"),
+                    investmentAccountName: value(row, "investmentaccount"),
                     isArchived: value(row, "archived") == "1"
                         || value(row, "archived").lowercased() == "true"
                 )
