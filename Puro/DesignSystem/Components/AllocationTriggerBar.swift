@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// 首页底部凸起的资产分配触发块：像抽屉把手一样从屏幕底部伸出，
-/// 按住上滑（或轻点）打开资产分配色块图。
+/// 首页底部抽屉：从屏幕底边伸出的整宽面板，提示上滑查看资产分配。
 struct AllocationTriggerBar: View {
     struct Segment: Identifiable {
         let id: String
@@ -15,24 +14,19 @@ struct AllocationTriggerBar: View {
     @State private var dragOffset: CGFloat = 0
 
     var body: some View {
-        HStack {
-            Spacer(minLength: 0)
-            drawerBlock
-            Spacer(minLength: 0)
-        }
-        .padding(.top, 8)
-        .frame(maxWidth: .infinity)
-    }
-
-    private var drawerBlock: some View {
         VStack(spacing: 8) {
             Capsule()
-                .fill(Color.appTertiaryText.opacity(0.55))
+                .fill(Color.appTertiaryText.opacity(0.5))
                 .frame(width: 36, height: 4)
+                .padding(.top, 2)
+
+            Text("上滑查看资产分配")
+                .font(.system(size: 12))
+                .foregroundStyle(Color.appSecondaryText)
 
             GeometryReader { proxy in
                 let total = max(segments.reduce(0) { $0 + max($1.value, 0) }, 1)
-                let gap: CGFloat = 3
+                let gap: CGFloat = 2
                 let usable = max(
                     proxy.size.width - gap * CGFloat(max(segments.count - 1, 0)),
                     1
@@ -45,34 +39,18 @@ struct AllocationTriggerBar: View {
                     }
                 }
             }
-            .frame(height: 6)
-
-            HStack(spacing: 5) {
-                Text("资产分配")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color.appPrimaryText)
-
-                Spacer(minLength: 12)
-
-                Text("按住上滑")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Color.appSecondaryText)
-
-                Image(systemName: "chevron.up")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Color.appTertiaryText)
-            }
+            .frame(height: 8)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 18)
         .padding(.top, 10)
-        .padding(.bottom, 18)
-        .frame(width: 250)
+        .padding(.bottom, 22)
+        .frame(maxWidth: .infinity)
         .background(
             UnevenRoundedRectangle(
-                topLeadingRadius: 20,
+                topLeadingRadius: 22,
                 bottomLeadingRadius: 0,
                 bottomTrailingRadius: 0,
-                topTrailingRadius: 20,
+                topTrailingRadius: 22,
                 style: .continuous
             )
             .fill(Color.appCard)
@@ -99,7 +77,7 @@ struct AllocationTriggerBar: View {
                 }
         )
         .accessibilityAddTraits(.isButton)
-        .accessibilityLabel("资产分配，按住上滑查看")
+        .accessibilityLabel("上滑查看资产分配")
         .accessibilityAction { onOpen() }
     }
 }

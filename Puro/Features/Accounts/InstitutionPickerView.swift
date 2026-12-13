@@ -29,7 +29,7 @@ struct InstitutionPickerView: View {
 
     private var customTitle: String {
         trimmedQuery.isEmpty
-            ? "自定义机构（手动输入）"
+            ? "自定义机构"
             : "使用自定义「\(trimmedQuery)」"
     }
 
@@ -42,76 +42,67 @@ struct InstitutionPickerView: View {
                     .padding(.bottom, 12)
 
                 ScrollView {
-                    VStack(spacing: 0) {
+                    VStack(spacing: 12) {
                         Button {
                             select(.custom(trimmedQuery))
                         } label: {
                             HStack(spacing: 12) {
-                                ZStack {
-                                    Circle()
-                                        .fill(Color.appElevated)
-                                    Image(systemName: "square.and.pencil")
-                                        .font(.system(size: 14, weight: .semibold))
-                                        .foregroundStyle(Color.appSecondaryText)
-                                }
-                                .frame(width: 34, height: 34)
+                                Image(systemName: "plus.circle.fill")
+                                    .font(.system(size: 20))
+                                    .foregroundStyle(accent)
 
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(customTitle)
-                                        .font(.system(size: 15, weight: .medium))
-                                        .foregroundStyle(Color.appPrimaryText)
-                                    Text("列表没有覆盖时使用，可手动输入名称")
-                                        .font(.system(size: 11))
-                                        .foregroundStyle(Color.appSecondaryText)
-                                }
+                                Text(customTitle)
+                                    .font(.system(size: 15, weight: .medium))
+                                    .foregroundStyle(Color.appPrimaryText)
 
                                 Spacer()
-
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(Color.appTertiaryText)
                             }
                             .padding(.horizontal, 14)
-                            .padding(.vertical, 12)
+                            .padding(.vertical, 13)
                             .contentShape(Rectangle())
+                            .background(
+                                Color.appCard,
+                                in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            )
+                            .shadow(color: Color.black.opacity(0.05), radius: 16, x: 0, y: 8)
                         }
                         .buttonStyle(.plain)
 
-                        SettingsDivider()
+                        VStack(spacing: 0) {
+                            ForEach(filteredPresets) { preset in
+                                Button {
+                                    select(.preset(preset))
+                                } label: {
+                                    presetRow(preset)
+                                }
+                                .buttonStyle(.plain)
 
-                        ForEach(filteredPresets) { preset in
-                            Button {
-                                select(.preset(preset))
-                            } label: {
-                                presetRow(preset)
+                                if preset.id != filteredPresets.last?.id {
+                                    SettingsDivider()
+                                }
                             }
-                            .buttonStyle(.plain)
 
-                            if preset.id != filteredPresets.last?.id {
-                                SettingsDivider()
+                            if filteredPresets.isEmpty {
+                                Text("没有匹配的机构，可使用上方自定义")
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(Color.appSecondaryText)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 28)
                             }
                         }
-
-                        if filteredPresets.isEmpty {
-                            Text("没有匹配的机构，可直接使用上方自定义")
-                                .font(.system(size: 13))
-                                .foregroundStyle(Color.appSecondaryText)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 28)
-                        }
+                        .background(
+                            Color.appCard,
+                            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        )
+                        .shadow(color: Color.black.opacity(0.05), radius: 16, x: 0, y: 8)
                     }
-                    .background(
-                        Color.appCard,
-                        in: RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    )
-                    .shadow(color: Color.black.opacity(0.05), radius: 16, x: 0, y: 8)
                     .padding(.horizontal, Theme.Spacing.screen)
                     .padding(.bottom, 24)
                 }
                 .scrollIndicators(.hidden)
             }
             .appScreenBackground()
-            .navigationTitle("选择机构")
+            .navigationTitle("选择资金机构")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Color.appBackground, for: .navigationBar)
             .toolbar {
@@ -131,7 +122,7 @@ struct InstitutionPickerView: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 14))
                 .foregroundStyle(Color.appSecondaryText)
-            TextField("搜索机构名称", text: $query)
+            TextField("搜索银行或支付机构", text: $query)
                 .font(.system(size: 15))
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()

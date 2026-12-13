@@ -25,10 +25,7 @@ struct HomeOverviewView: View {
     private var hasHistory: Bool { snapshots.count > 1 }
 
     private var changeTint: Color {
-        if colorScheme == .light {
-            return Color.appSecondaryText
-        }
-        return ChangePalette.tint(for: summary.dayChange, redUpGreenDown: redUpGreenDown)
+        ChangePalette.tint(for: summary.dayChange, redUpGreenDown: redUpGreenDown)
     }
 
     var body: some View {
@@ -78,14 +75,14 @@ struct HomeOverviewView: View {
     private var header: some View {
         HStack(spacing: 8) {
             Text("净资产")
-                .font(.system(size: 21, weight: .semibold))
+                .font(.system(size: 28, weight: .bold))
                 .foregroundStyle(Color.appPrimaryText)
 
             Button {
                 amountsHidden.toggle()
             } label: {
                 Image(systemName: amountsHidden ? "eye.slash" : "eye")
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(Color.appTertiaryText)
                     .frame(width: 28, height: 28)
             }

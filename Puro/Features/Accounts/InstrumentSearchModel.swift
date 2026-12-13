@@ -9,6 +9,7 @@ final class InstrumentSearchModel {
     var quote: QuoteResult?
     var isSearching = false
     var didSearch = false
+    var prices: [String: Double] = [:]
 
     private var activeQuery = ""
 
@@ -53,7 +54,9 @@ final class InstrumentSearchModel {
         guard activeQuery == query else { return }
         suggestions = results
         didSearch = true
+        await loadPrices(for: results)
 
+        guard activeQuery == query else { return }
         guard let exact = results.first(where: { $0.code == query }) else {
             quote = nil
             return
@@ -62,5 +65,29 @@ final class InstrumentSearchModel {
         let fetched = try? await QuoteService().fetchQuote(ticker: exact.code, kind: exact.kind)
         guard !Task.isCancelled, activeQuery == query else { return }
         quote = fetched
+    }
+
+    /// 为结果列表补价格（最多 5 个），失败时留空由 UI 显示占位。
+    private func loadPrices(for suggestions: [InstrumentSuggestion]) async {
+        let targets = Array(suggestions.prefix(5))
+        guard !targets.isEmpty else { return }
+        let service = QuoteService()
+        let fetched: [String: Double] = await withTaskGroup(of: (String, Double?).self) { group in
+            for item in targets {
+                group.addTask {
+                    let quote = try? await service.fetchQuote(ticker: item.code, kind: item.kind)
+                    return (item.code, quote?.price)
+                }
+            }
+            var result: [String: Double] = [:]
+            for await (code, price) in group {
+                if let price {
+                    result[code] = price
+                }
+            }
+            return result
+        }
+        guard !Task.isCancelled else { return }
+        prices.merge(fetched) { _, new in new }
     }
 }

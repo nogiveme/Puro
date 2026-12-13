@@ -132,6 +132,7 @@ struct AccountEditorView: View {
                     applyInstitution(selection)
                 }
                 .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
                 .presentationCornerRadius(Theme.Radius.sheet)
                 .presentationBackground(Color.appBackground)
             }

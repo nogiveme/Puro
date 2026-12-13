@@ -111,13 +111,16 @@ final class SeedDataTests: XCTestCase {
     func testSeededInvestmentAccounts() throws {
         let context = try makeSeededContext()
         let investmentAccounts = try context.fetch(FetchDescriptor<InvestmentAccount>())
-        XCTAssertEqual(investmentAccounts.count, 2)
-        XCTAssertEqual(Set(investmentAccounts.map(\.name)), ["华泰证券", "天天基金"])
+        XCTAssertEqual(investmentAccounts.count, 3)
+        XCTAssertEqual(
+            Set(investmentAccounts.map(\.name)),
+            ["华泰证券", "蚂蚁财富", "东方财富"]
+        )
 
         let holdings = try context.fetch(FetchDescriptor<AssetAccount>())
             .filter { $0.category == .investment }
         XCTAssertEqual(holdings.count, 4)
-        XCTAssertEqual(holdings.filter { $0.investmentAccountName == "华泰证券" }.count, 2)
-        XCTAssertEqual(holdings.filter { $0.investmentAccountName == "天天基金" }.count, 2)
+        XCTAssertEqual(holdings.filter { $0.investmentAccountName == "华泰证券" }.count, 3)
+        XCTAssertEqual(holdings.filter { $0.investmentAccountName == "蚂蚁财富" }.count, 1)
     }
 }

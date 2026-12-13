@@ -83,13 +83,13 @@ enum PreviewSeeder {
                 name: "易方达蓝筹精选", category: .investment, subType: .fund,
                 ticker: "110011", symbolName: "chart.pie.fill", brandHex: "#8E44AD",
                 balance: 72_600, costBasis: 66_000, shares: 30_250, dayChangePercent: -0.38,
-                sortOrder: 2, investmentAccountName: "天天基金"
+                sortOrder: 2, investmentAccountName: "蚂蚁财富"
             ),
             AssetAccount(
                 name: "兴全趋势投资", category: .investment, subType: .fund,
                 ticker: "163402", symbolName: "chart.pie.fill", brandHex: "#16A085",
                 balance: 51_600, costBasis: 47_400, shares: 52_000, dayChangePercent: 0.84,
-                sortOrder: 3, investmentAccountName: "天天基金"
+                sortOrder: 3, investmentAccountName: "华泰证券"
             ),
 
             // 流动资金
@@ -162,7 +162,8 @@ enum PreviewSeeder {
     static func makeInvestmentAccounts() -> [InvestmentAccount] {
         [
             InvestmentAccount(name: "华泰证券", sortOrder: 0),
-            InvestmentAccount(name: "天天基金", sortOrder: 1),
+            InvestmentAccount(name: "蚂蚁财富", sortOrder: 1),
+            InvestmentAccount(name: "东方财富", sortOrder: 2),
         ]
     }
 

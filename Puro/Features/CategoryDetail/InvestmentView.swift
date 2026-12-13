@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// 屏 4：投资大类，全部 / 股票 / 基金 分段筛选。
+/// 屏 4：投资大类，全部 / 股票 / 基金；导航栏右侧切换投资账户。
 struct InvestmentView: View {
     @Environment(AppRouter.self) private var router
     @Environment(QuoteStore.self) private var quoteStore
@@ -10,10 +10,13 @@ struct InvestmentView: View {
     @Query(sort: \InvestmentAccount.sortOrder) private var investmentAccounts: [InvestmentAccount]
     @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
     @AppStorage(SettingsKey.redUpGreenDown) private var redUpGreenDown = false
+
     @State private var filter: InvestmentFilter = .all
     @State private var editorTarget: AccountEditorTarget?
     @State private var selectedInvestmentAccount: String?
     @State private var showAccountManager = false
+    @State private var showAddInvestment = false
+    @State private var pendingEditAccount: AssetAccount?
 
     private var investments: [AssetAccount] {
         accounts.filter { !$0.isArchived && $0.category == .investment }
@@ -51,8 +54,6 @@ struct InvestmentView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 6)
 
-                investmentSwitcher
-
                 SegmentedTabs(items: InvestmentFilter.allCases, selection: $filter) { $0.title }
 
                 if let message = quoteStore.errorMessage {
@@ -62,22 +63,18 @@ struct InvestmentView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
-                SectionCard(padding: 0) {
-                    VStack(spacing: 0) {
-                        ForEach(filteredInvestments) { account in
-                            row(account)
-                            if account.id != filteredInvestments.last?.id {
-                                SettingsDivider()
-                            }
-                        }
-                        if filteredInvestments.isEmpty {
-                            Text("暂无匹配的持仓")
-                                .font(.system(size: 14))
-                                .foregroundStyle(Color.appSecondaryText)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 36)
-                        }
+                VStack(spacing: 10) {
+                    ForEach(filteredInvestments) { account in
+                        rowCard(account)
                     }
+                }
+
+                if filteredInvestments.isEmpty {
+                    Text("暂无持仓，从右上角账户菜单添加投资标的")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Color.appSecondaryText)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 40)
                 }
             }
             .padding(.horizontal, Theme.Spacing.screen)
@@ -97,14 +94,7 @@ struct InvestmentView: View {
                 NavigationBackButton()
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    editorTarget = AccountEditorTarget(category: .investment, account: nil)
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(AssetCategory.investment.tint)
-                }
-                .accessibilityLabel("新增持仓")
+                accountMenu
             }
         }
         .sheet(item: $editorTarget) { target in
@@ -116,59 +106,82 @@ struct InvestmentView: View {
         .sheet(isPresented: $showAccountManager) {
             InvestmentAccountsView()
                 .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
                 .presentationCornerRadius(Theme.Radius.sheet)
                 .presentationBackground(Color.appBackground)
         }
-    }
-
-    private var investmentSwitcher: some View {
-        HStack {
-            Spacer()
-            Menu {
-                Button {
-                    selectedInvestmentAccount = nil
-                } label: {
-                    Label(
-                        "默认账户（显示全部）",
-                        systemImage: effectiveAccountName == nil ? "checkmark" : "building.columns"
-                    )
-                }
-
-                ForEach(investmentAccounts) { account in
-                    Button {
-                        selectedInvestmentAccount = account.name
-                    } label: {
-                        Label(
-                            account.name,
-                            systemImage: effectiveAccountName == account.name ? "checkmark" : "building.columns"
-                        )
-                    }
-                }
-
-                Divider()
-
-                Button {
-                    showAccountManager = true
-                } label: {
-                    Label("管理投资账户…", systemImage: "gearshape")
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "building.columns.fill")
-                        .font(.system(size: 12, weight: .medium))
-                    Text(effectiveAccountName ?? "默认账户")
-                        .font(.system(size: 13, weight: .medium))
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 10, weight: .semibold))
-                }
-                .foregroundStyle(AssetCategory.investment.tint)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .background(Color.appElevated, in: Capsule())
+        .sheet(isPresented: $showAddInvestment, onDismiss: openPendingEditor) {
+            AddInvestmentView(initialAccountName: effectiveAccountName ?? "") { created in
+                pendingEditAccount = created
             }
-            Spacer()
+            .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
+            .presentationCornerRadius(Theme.Radius.sheet)
+            .presentationBackground(Color.appBackground)
         }
     }
+
+    private func openPendingEditor() {
+        guard let account = pendingEditAccount else { return }
+        pendingEditAccount = nil
+        editorTarget = AccountEditorTarget(category: .investment, account: account)
+    }
+
+    // MARK: Account switcher
+
+    private var accountMenu: some View {
+        Menu {
+            Button {
+                selectedInvestmentAccount = nil
+            } label: {
+                Label(
+                    "默认账户（全部）",
+                    systemImage: effectiveAccountName == nil ? "checkmark" : "building.columns"
+                )
+            }
+
+            ForEach(investmentAccounts) { account in
+                Button {
+                    selectedInvestmentAccount = account.name
+                } label: {
+                    Label(
+                        account.name,
+                        systemImage: effectiveAccountName == account.name
+                            ? "checkmark"
+                            : "building.columns"
+                    )
+                }
+            }
+
+            Divider()
+
+            Button {
+                showAddInvestment = true
+            } label: {
+                Label("添加投资标的…", systemImage: "plus")
+            }
+
+            Button {
+                showAccountManager = true
+            } label: {
+                Label("管理投资账户…", systemImage: "gearshape")
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(effectiveAccountName ?? "全部账户")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Color.appPrimaryText)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Color.appSecondaryText)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Color.appElevated, in: Capsule())
+        }
+    }
+
+    // MARK: Rows
 
     private func sparklinePoints(for account: AssetAccount) -> [Double] {
         if let quote = quoteStore.quotes[account.ticker], quote.sparkline.count > 1 {
@@ -180,39 +193,48 @@ struct InvestmentView: View {
         )
     }
 
-    private func row(_ account: AssetAccount) -> some View {
+    private func rowCard(_ account: AssetAccount) -> some View {
         let tint = ChangePalette.tint(
             for: account.dayChangePercent,
             redUpGreenDown: redUpGreenDown
         )
+        let accountLabel = account.investmentAccountName.isEmpty
+            ? "默认账户"
+            : account.investmentAccountName
+        let subtitle = [account.ticker, accountLabel]
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
+
         return Button {
             router.push(.investmentDetail(account.id))
         } label: {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
-                    if !account.ticker.isEmpty {
-                        Text(account.ticker)
-                            .font(.appNumber(11, weight: .regular))
-                            .foregroundStyle(Color.appSecondaryText)
-                    }
                     Text(account.name.isEmpty ? account.ticker : account.name)
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(Color.appPrimaryText)
-                    Text(
-                        account.investmentAccountName.isEmpty
-                            ? account.subType.title
-                            : "\(account.subType.title) · \(account.investmentAccountName)"
-                    )
-                    .font(.system(size: 11))
-                    .foregroundStyle(Color.appSecondaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Text(subtitle)
+                        .font(.appNumber(11, weight: .regular))
+                        .foregroundStyle(Color.appSecondaryText)
+                        .lineLimit(1)
+                    Text(account.subType.title)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color.appSecondaryText)
                 }
 
-                Spacer(minLength: 8)
+                Spacer(minLength: 4)
 
                 SparklineView(points: sparklinePoints(for: account), color: tint)
 
                 VStack(alignment: .trailing, spacing: 5) {
-                    AmountText(value: account.balance, size: 16, weight: .semibold, hidden: amountsHidden)
+                    AmountText(
+                        value: account.balance,
+                        size: 16,
+                        weight: .semibold,
+                        hidden: amountsHidden
+                    )
                     ChangeChip(
                         text: MoneyFormat.percent(account.dayChangePercent),
                         tint: tint,
@@ -222,6 +244,8 @@ struct InvestmentView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .appCardStyle(radius: 18)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -232,7 +256,7 @@ struct InvestmentView: View {
                     account: account
                 )
             } label: {
-                Label("编辑账户", systemImage: "pencil")
+                Label("编辑持仓", systemImage: "pencil")
             }
         }
     }

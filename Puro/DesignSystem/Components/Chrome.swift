@@ -91,7 +91,14 @@ struct CategoryCard: View {
             Spacer(minLength: 8)
 
             VStack(alignment: .trailing, spacing: 5) {
-                AmountText(value: amount, size: 17, weight: .semibold, hidden: hidden)
+                HStack(spacing: 4) {
+                    if category.isLiability {
+                        Image(systemName: "minus.circle")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Color.appTertiaryText)
+                    }
+                    AmountText(value: amount, size: 17, weight: .semibold, hidden: hidden)
+                }
                 ChangeChip(
                     text: MoneyFormat.sharePercent(share),
                     tint: category.tint,
