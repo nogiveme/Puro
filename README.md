@@ -122,6 +122,22 @@ bash Scripts/test-ios.sh
 
 参考：[配置首个 Xcode Cloud workflow](https://developer.apple.com/documentation/xcode/configuring-your-first-xcode-cloud-workflow)、[启动条件](https://developer.apple.com/documentation/xcode/configuring-start-conditions)。
 
+## TestFlight 没有收到更新时
+
+仓库侧能确认的是：`build-1` … `build-8` 这些 tag 都已推送到远端并指向对应提交。Xcode Cloud 的 workflow 存在 App Store Connect 里，不在仓库中，需要按下面顺序检查：
+
+1. **先看有没有构建**：App Store Connect → Xcode Cloud → Builds，确认是否有 tag 对应的构建记录。
+   - 一条都没有：workflow 尚未创建，或启动条件没开 Tags。编辑 workflow → Start Conditions → 勾选 **Tag Changes**，填写 `build-`，然后重新推一个 tag（例如 `build-9`）验证。
+2. **构建失败**：打开该次构建日志。常见原因是团队/签名、App Store Connect 里没有 `com.hanwei.puro` 的 App 记录、或 scheme 不可用。
+3. **构建成功但 TestFlight 没有**：
+   - 检查 workflow 的 **Build Number** 是否为自动递增/计数器。工程里的 `CURRENT_PROJECT_VERSION` 固定为 `1`，若沿用源码版本，第二个包会因 build number 重复被 App Store Connect 拒收。
+   - App Store Connect → TestFlight 里确认构建已处理完成，并且被分配到内部测试组；也可以在 workflow 里加 TestFlight Internal Testing post-action。
+   - 首次构建需要在 App Store Connect 回答**出口合规（Encryption）**问题；未回答的构建会停在 “Missing Compliance”，无法安装。
+   - 打开 iPhone 上的 TestFlight 下拉刷新；TestFlight 不会即时推送通知。
+4. **等待处理**：Xcode Cloud 构建加 TestFlight 处理通常需要 15～60 分钟。
+
+如果不想依赖 Xcode Cloud，也可以改成 tag 触发的 GitHub Actions 归档上传，但需要提供 App Store Connect API Key 与分发证书作为仓库 Secrets。
+
 ## 把已验证的提交发到 TestFlight
 
 等 GitHub 上目标提交的检查变绿，确认 commit 一致后打 tag：
