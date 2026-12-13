@@ -1,0 +1,102 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+		5918DDA70AFB4202806E6BC1 = {
+			isa = PBXProject;
+			buildConfigurationList = 92E96CFCBDDB4AFEBD5AC19D;
+			developmentRegion = en;
+			knownRegions = (en, Base);
+			mainGroup = D571239980B448E38EE176E5;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 704844B57B3F4642A4642F06;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (BC4F17557A71406BBFB24EB6,);
+		};
+		D571239980B448E38EE176E5 = { isa = PBXGroup; children = (BB5D58AEB1B24F5F858B8F07, 704844B57B3F4642A4642F06); sourceTree = "<group>"; };
+		BB5D58AEB1B24F5F858B8F07 = { isa = PBXFileSystemSynchronizedRootGroup; path = Puro; sourceTree = "<group>"; };
+		704844B57B3F4642A4642F06 = { isa = PBXGroup; children = (C336A175A5BA4E308B498E82,); name = Products; sourceTree = "<group>"; };
+		C336A175A5BA4E308B498E82 = { isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Puro.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		BC4F17557A71406BBFB24EB6 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 8DF4C16E3C3849C7A214B3FC;
+			buildPhases = (273A2A98E75949128B2F1415, 966BA70348A3428E978965BE, 4C32096593024CF48E3BA52F);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (BB5D58AEB1B24F5F858B8F07,);
+			name = Puro;
+			productName = Puro;
+			productReference = C336A175A5BA4E308B498E82;
+			productType = "com.apple.product-type.application";
+		};
+		273A2A98E75949128B2F1415 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		966BA70348A3428E978965BE = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		4C32096593024CF48E3BA52F = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		92E96CFCBDDB4AFEBD5AC19D = { isa = XCConfigurationList; buildConfigurations = (9CBC57059E6B471AA4162F2C, 329D84673BAB4A04AB165E84); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		9CBC57059E6B471AA4162F2C = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = iphoneos;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				CLANG_ENABLE_MODULES = YES;
+				SWIFT_VERSION = 6.0;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				ENABLE_TESTABILITY = YES;
+				ONLY_ACTIVE_ARCH = YES;
+			};
+			name = Debug;
+		};
+		329D84673BAB4A04AB165E84 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = iphoneos;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				CLANG_ENABLE_MODULES = YES;
+				SWIFT_VERSION = 6.0;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+			};
+			name = Release;
+		};
+		8DF4C16E3C3849C7A214B3FC = { isa = XCConfigurationList; buildConfigurations = (E815E70C55904E2C8529C980, 6A3398F4EACB4C94A5CD2305); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		E815E70C55904E2C8529C980 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = com.hanwei.puro;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 1.0;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ENABLE_PREVIEWS = YES;
+			};
+			name = Debug;
+		};
+		6A3398F4EACB4C94A5CD2305 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = com.hanwei.puro;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				MARKETING_VERSION = 1.0;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ENABLE_PREVIEWS = YES;
+			};
+			name = Release;
+		};
+	};
+	rootObject = 5918DDA70AFB4202806E6BC1;
+}
