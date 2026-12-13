@@ -13,6 +13,7 @@ struct CSVAccountRow: Equatable, Sendable {
     var shares: Double = 0
     var groupName: String = ""
     var note: String = ""
+    var investmentAccountName: String = ""
     var isArchived: Bool = false
 }
 
@@ -31,7 +32,7 @@ enum CSVService {
 
     static let header = [
         "type", "name", "category", "subType", "ticker", "institution",
-        "balance", "costBasis", "shares", "group", "note", "archived",
+        "balance", "costBasis", "shares", "group", "investmentAccount", "note", "archived",
     ]
 
     // MARK: Export
@@ -52,6 +53,7 @@ enum CSVService {
                     shares: account.shares,
                     groupName: account.groupName,
                     note: account.note,
+                    investmentAccountName: account.investmentAccountName,
                     isArchived: account.isArchived
                 )
             }
@@ -72,6 +74,7 @@ enum CSVService {
                 number(row.costBasis),
                 number(row.shares),
                 row.groupName,
+                row.investmentAccountName,
                 row.note,
                 row.isArchived ? "1" : "0",
             ])
@@ -133,6 +136,7 @@ enum CSVService {
                     costBasis: Double(value(row, "costbasis")) ?? 0,
                     shares: Double(value(row, "shares")) ?? 0,
                     groupName: value(row, "group"),
+                    investmentAccountName: value(row, "investmentaccount"),
                     note: value(row, "note"),
                     isArchived: value(row, "archived") == "1"
                         || value(row, "archived").lowercased() == "true"
@@ -173,6 +177,7 @@ enum CSVService {
                 sortOrder: startingOrder + offset,
                 note: row.note,
                 groupName: row.groupName,
+                investmentAccountName: row.investmentAccountName,
                 isArchived: row.isArchived
             )
         }

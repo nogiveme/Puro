@@ -22,6 +22,16 @@ enum InstrumentKind: String, Sendable {
     case fund
 }
 
+/// 标的搜索建议（代码 / 名称 / 类型），用于账户编辑时自动补全。
+struct InstrumentSuggestion: Identifiable, Equatable, Sendable {
+    let code: String
+    let name: String
+    let kind: InstrumentKind
+    let marketLabel: String
+
+    var id: String { code + "-" + kind.rawValue }
+}
+
 enum QuoteError: LocalizedError, Sendable, Equatable {
     case invalidTicker
     case httpStatus(Int)
@@ -159,6 +169,55 @@ enum QuoteParser {
                 return nil
             }
             return close
+        }
+    }
+
+    // MARK: Eastmoney instrument search
+
+    private struct EastmoneySearchResponse: Decodable {
+        struct Table: Decodable {
+            let Data: [Row]?
+        }
+        struct Row: Decodable {
+            let Code: String?
+            let Name: String?
+            let Classify: String?
+            let SecurityTypeName: String?
+        }
+        let QuotationCodeTable: Table?
+    }
+
+    static func eastmoneySearch(from data: Data) -> [InstrumentSuggestion] {
+        guard let response = try? JSONDecoder().decode(EastmoneySearchResponse.self, from: data),
+              let rows = response.QuotationCodeTable?.Data
+        else { return [] }
+
+        var seen = Set<String>()
+        return rows.compactMap { row -> InstrumentSuggestion? in
+            guard let code = row.Code?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !code.isEmpty,
+                  let name = row.Name?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !name.isEmpty
+            else { return nil }
+
+            let classify = (row.Classify ?? "").lowercased()
+            let kind: InstrumentKind
+            if name.localizedCaseInsensitiveContains("ETF") {
+                kind = .stock
+            } else if classify.contains("fund") {
+                kind = .fund
+            } else {
+                kind = .stock
+            }
+
+            let key = code + "-" + kind.rawValue
+            guard seen.insert(key).inserted else { return nil }
+            return InstrumentSuggestion(
+                code: code,
+                name: name,
+                kind: kind,
+                marketLabel: row.SecurityTypeName ?? ""
+            )
         }
     }
 
@@ -335,6 +394,28 @@ struct QuoteService: Sendable {
               let data = try? await data(from: url, headers: fundHeaders)
         else { return [] }
         return QuoteParser.fundHistory(from: data).closes
+    }
+
+    // MARK: Instrument search
+
+    /// 东财搜索建议：支持代码、名称、拼音；无结果返回空数组。
+    func searchInstruments(keyword: String) async throws -> [InstrumentSuggestion] {
+        let trimmed = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        guard var components = URLComponents(
+            string: "https://searchapi.eastmoney.com/api/suggest/get"
+        ) else {
+            throw QuoteError.invalidTicker
+        }
+        components.queryItems = [
+            URLQueryItem(name: "input", value: trimmed),
+            URLQueryItem(name: "type", value: "14"),
+            URLQueryItem(name: "token", value: "D43BF722C8E33BDC906FB84D85E326E8"),
+            URLQueryItem(name: "count", value: "12"),
+        ]
+        guard let url = components.url else { throw QuoteError.invalidTicker }
+        let data = try await data(from: url, timeout: min(timeout, 4))
+        return QuoteParser.eastmoneySearch(from: data)
     }
 
     // MARK: URLs

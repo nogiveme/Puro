@@ -244,7 +244,8 @@ enum LedgerEngine {
         note: String,
         context: ModelContext,
         date: Date = Date(),
-        groupName: String = ""
+        groupName: String = "",
+        investmentAccountName: String = ""
     ) throws {
         guard newBalance >= 0, costBasis >= 0, shares >= 0 else {
             throw LedgerError.invalidAmount
@@ -257,6 +258,7 @@ enum LedgerEngine {
         account.costBasis = costBasis
         account.shares = shares
         account.groupName = groupName
+        account.investmentAccountName = investmentAccountName
         account.updatedAt = date
 
         let delta = newBalance - account.balance

@@ -71,16 +71,12 @@ struct CategoryCard: View {
     let share: Double
     let hidden: Bool
 
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
         HStack(spacing: 12) {
-            if colorScheme == .dark {
-                RoundedRectangle(cornerRadius: 2, style: .continuous)
-                    .fill(category.tint)
-                    .frame(width: 4)
-                    .frame(maxHeight: .infinity)
-            }
+            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .fill(category.tint)
+                .frame(width: 4)
+                .frame(maxHeight: .infinity)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(category.title)
@@ -95,21 +91,12 @@ struct CategoryCard: View {
             Spacer(minLength: 8)
 
             VStack(alignment: .trailing, spacing: 5) {
-                HStack(spacing: 4) {
-                    if category.isLiability && colorScheme == .light {
-                        Image(systemName: "minus.circle")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(Color.appTertiaryText)
-                    }
-                    AmountText(value: amount, size: 17, weight: .semibold, hidden: hidden)
-                }
-                if colorScheme == .dark {
-                    ChangeChip(
-                        text: MoneyFormat.sharePercent(share),
-                        tint: category.tint,
-                        font: .system(size: 11, weight: .semibold)
-                    )
-                }
+                AmountText(value: amount, size: 17, weight: .semibold, hidden: hidden)
+                ChangeChip(
+                    text: MoneyFormat.sharePercent(share),
+                    tint: category.tint,
+                    font: .system(size: 11, weight: .semibold)
+                )
             }
         }
         .padding(.horizontal, 16)

@@ -126,4 +126,19 @@ final class CSVServiceTests: XCTestCase {
         XCTAssertTrue(CSVService.parse(text: "").isEmpty)
         XCTAssertFalse(CSVService.hasValidHeader(""))
     }
+
+    func testInvestmentAccountColumnRoundTrips() {
+        let csv = CSVService.exportRows([
+            CSVAccountRow(
+                name: "贵州茅台",
+                category: .investment,
+                subType: .stock,
+                balance: 100,
+                investmentAccountName: "华泰证券"
+            )
+        ])
+        let parsed = CSVService.parse(text: csv)
+        XCTAssertEqual(parsed.first?.investmentAccountName, "华泰证券")
+        XCTAssertEqual(parsed.first?.subType, .stock)
+    }
 }

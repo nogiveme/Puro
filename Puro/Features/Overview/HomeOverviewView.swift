@@ -12,6 +12,7 @@ struct HomeOverviewView: View {
     @Query(sort: \DailySnapshot.day) private var snapshots: [DailySnapshot]
     @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
     @AppStorage(SettingsKey.redUpGreenDown) private var redUpGreenDown = false
+    @State private var showAllocation = false
 
     private var activeAccounts: [AssetAccount] {
         accounts.filter { !$0.isArchived }
@@ -44,6 +45,29 @@ struct HomeOverviewView: View {
         .scrollIndicators(.hidden)
         .refreshable { [controller = refreshController] in
             await controller.refresh()
+        }
+        .safeAreaInset(edge: .bottom) {
+            AllocationTriggerBar(segments: allocationSegments) {
+                showAllocation = true
+            }
+        }
+        .sheet(isPresented: $showAllocation) {
+            NavigationStack {
+                AllocationView(
+                    isSheet: true,
+                    onOpenCategory: { category in
+                        showAllocation = false
+                        router.push(.category(category))
+                    },
+                    onOpenHolding: { accountID in
+                        showAllocation = false
+                        router.push(.investmentDetail(accountID))
+                    }
+                )
+            }
+            .presentationDetents([.large])
+            .presentationCornerRadius(Theme.Radius.sheet)
+            .presentationBackground(Color.appBackground)
         }
         .appScreenBackground()
         .toolbar(.hidden, for: .navigationBar)
@@ -117,36 +141,26 @@ struct HomeOverviewView: View {
     // MARK: Category cards
 
     private var cards: some View {
-        HStack(alignment: .top, spacing: 10) {
-            if colorScheme == .light {
-                ProportionRibbon(segments: ribbonSegments)
-                    .onTapGesture {
-                        router.push(.allocation)
-                    }
-                    .accessibilityLabel("资产分配")
-            }
-
-            VStack(spacing: 10) {
-                ForEach(AssetCategory.allCases) { category in
-                    Button {
-                        router.push(.category(category))
-                    } label: {
-                        CategoryCard(
-                            category: category,
-                            amount: summary.total(for: category),
-                            share: summary.share(for: category),
-                            hidden: amountsHidden
-                        )
-                    }
-                    .buttonStyle(.plain)
+        VStack(spacing: 10) {
+            ForEach(AssetCategory.allCases) { category in
+                Button {
+                    router.push(.category(category))
+                } label: {
+                    CategoryCard(
+                        category: category,
+                        amount: summary.total(for: category),
+                        share: summary.share(for: category),
+                        hidden: amountsHidden
+                    )
                 }
+                .buttonStyle(.plain)
             }
         }
     }
 
-    private var ribbonSegments: [ProportionRibbon.Segment] {
+    private var allocationSegments: [AllocationTriggerBar.Segment] {
         AssetCategory.allCases.map { category in
-            ProportionRibbon.Segment(
+            AllocationTriggerBar.Segment(
                 id: category.rawValue,
                 color: category.tint,
                 value: summary.total(for: category)

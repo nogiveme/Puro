@@ -36,6 +36,9 @@ enum PreviewSeeder {
         for group in makeGroups() {
             context.insert(group)
         }
+        for investmentAccount in makeInvestmentAccounts() {
+            context.insert(investmentAccount)
+        }
         for rule in makeRules() {
             context.insert(rule)
         }
@@ -67,22 +70,26 @@ enum PreviewSeeder {
             AssetAccount(
                 name: "贵州茅台", category: .investment, subType: .stock,
                 ticker: "600519", symbolName: "chart.line.uptrend.xyaxis", brandHex: "#C0392B",
-                balance: 68_400, costBasis: 62_000, shares: 40, dayChangePercent: 1.42, sortOrder: 0
+                balance: 68_400, costBasis: 62_000, shares: 40, dayChangePercent: 1.42,
+                sortOrder: 0, investmentAccountName: "华泰证券"
             ),
             AssetAccount(
                 name: "沪深300ETF", category: .investment, subType: .stock,
                 ticker: "510300", symbolName: "chart.line.uptrend.xyaxis", brandHex: "#2980B9",
-                balance: 54_200, costBasis: 50_000, shares: 12_600, dayChangePercent: 0.65, sortOrder: 1
+                balance: 54_200, costBasis: 50_000, shares: 12_600, dayChangePercent: 0.65,
+                sortOrder: 1, investmentAccountName: "华泰证券"
             ),
             AssetAccount(
                 name: "易方达蓝筹精选", category: .investment, subType: .fund,
                 ticker: "110011", symbolName: "chart.pie.fill", brandHex: "#8E44AD",
-                balance: 72_600, costBasis: 66_000, shares: 30_250, dayChangePercent: -0.38, sortOrder: 2
+                balance: 72_600, costBasis: 66_000, shares: 30_250, dayChangePercent: -0.38,
+                sortOrder: 2, investmentAccountName: "天天基金"
             ),
             AssetAccount(
                 name: "兴全趋势投资", category: .investment, subType: .fund,
                 ticker: "163402", symbolName: "chart.pie.fill", brandHex: "#16A085",
-                balance: 51_600, costBasis: 47_400, shares: 52_000, dayChangePercent: 0.84, sortOrder: 3
+                balance: 51_600, costBasis: 47_400, shares: 52_000, dayChangePercent: 0.84,
+                sortOrder: 3, investmentAccountName: "天天基金"
             ),
 
             // 流动资金
@@ -151,6 +158,13 @@ enum PreviewSeeder {
     }
 
     // MARK: - Groups & rules
+
+    static func makeInvestmentAccounts() -> [InvestmentAccount] {
+        [
+            InvestmentAccount(name: "华泰证券", sortOrder: 0),
+            InvestmentAccount(name: "天天基金", sortOrder: 1),
+        ]
+    }
 
     static func makeGroups() -> [AssetGroup] {
         [

@@ -23,6 +23,8 @@ final class AssetAccount {
     var isArchived: Bool = false
     var note: String = ""
     var groupName: String = ""
+    /// 投资账户名称；空字符串表示默认账户。
+    var investmentAccountName: String = ""
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
 
@@ -41,6 +43,7 @@ final class AssetAccount {
         sortOrder: Int = 0,
         note: String = "",
         groupName: String = "",
+        investmentAccountName: String = "",
         isArchived: Bool = false
     ) {
         self.id = UUID()
@@ -58,6 +61,7 @@ final class AssetAccount {
         self.sortOrder = sortOrder
         self.note = note
         self.groupName = groupName
+        self.investmentAccountName = investmentAccountName
         self.isArchived = isArchived
         self.createdAt = Date()
         self.updatedAt = Date()

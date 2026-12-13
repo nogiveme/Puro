@@ -3,6 +3,10 @@ import SwiftData
 
 /// 屏 2（深色稿）：资产分配色块图。
 struct AllocationView: View {
+    var isSheet: Bool = false
+    var onOpenCategory: ((AssetCategory) -> Void)? = nil
+    var onOpenHolding: ((UUID) -> Void)? = nil
+
     @Environment(AppRouter.self) private var router
     @Environment(\.appAccent) private var accent
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
@@ -76,29 +80,27 @@ struct AllocationView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                SegmentedTabs(items: AllocationMode.allCases, selection: $mode) { $0.title }
+        VStack(spacing: 14) {
+            SegmentedTabs(items: AllocationMode.allCases, selection: $mode) { $0.title }
 
-                if entries.isEmpty {
-                    Text("暂无资产数据")
-                        .font(.system(size: 14))
-                        .foregroundStyle(Color.appSecondaryText)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 60)
-                } else {
-                    TreemapView(entries: entries) { entry in
-                        handleSelection(entry)
-                    }
-                    .frame(height: 470)
-                    .padding(.top, 2)
+            if entries.isEmpty {
+                Spacer()
+                Text("暂无资产数据")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Color.appSecondaryText)
+                    .frame(maxWidth: .infinity)
+                Spacer()
+            } else {
+                TreemapView(entries: entries) { entry in
+                    handleSelection(entry)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .padding(.horizontal, Theme.Spacing.screen)
-            .padding(.top, 8)
-            .padding(.bottom, 24)
         }
-        .scrollIndicators(.hidden)
+        .padding(.horizontal, Theme.Spacing.screen)
+        .padding(.top, 8)
+        .padding(.bottom, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .appScreenBackground()
         .navigationTitle("资产分配")
         .navigationBarTitleDisplayMode(.inline)
@@ -106,7 +108,7 @@ struct AllocationView: View {
         .navigationBarBackButtonHidden(true)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                NavigationBackButton()
+                NavigationBackButton(label: isSheet ? "关闭" : "资产")
             }
         }
     }
@@ -115,11 +117,19 @@ struct AllocationView: View {
         switch mode {
         case .assets:
             if let category = AssetCategory(rawValue: entry.id) {
-                router.push(.category(category))
+                if let onOpenCategory {
+                    onOpenCategory(category)
+                } else {
+                    router.push(.category(category))
+                }
             }
         case .portfolio:
             if let account = investments.first(where: { $0.id.uuidString == entry.id }) {
-                router.push(.investmentDetail(account.id))
+                if let onOpenHolding {
+                    onOpenHolding(account.id)
+                } else {
+                    router.push(.investmentDetail(account.id))
+                }
             }
         }
     }

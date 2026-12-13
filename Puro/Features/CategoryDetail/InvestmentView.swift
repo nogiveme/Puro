@@ -7,21 +7,36 @@ struct InvestmentView: View {
     @Environment(QuoteStore.self) private var quoteStore
     @Environment(QuoteRefreshController.self) private var refreshController
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
+    @Query(sort: \InvestmentAccount.sortOrder) private var investmentAccounts: [InvestmentAccount]
     @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
     @AppStorage(SettingsKey.redUpGreenDown) private var redUpGreenDown = false
     @State private var filter: InvestmentFilter = .all
     @State private var editorTarget: AccountEditorTarget?
+    @State private var selectedInvestmentAccount: String?
+    @State private var showAccountManager = false
 
     private var investments: [AssetAccount] {
         accounts.filter { !$0.isArchived && $0.category == .investment }
     }
 
+    private var effectiveAccountName: String? {
+        guard let selectedInvestmentAccount,
+              investmentAccounts.contains(where: { $0.name == selectedInvestmentAccount })
+        else { return nil }
+        return selectedInvestmentAccount
+    }
+
+    private var scopedInvestments: [AssetAccount] {
+        guard let effectiveAccountName else { return investments }
+        return investments.filter { $0.investmentAccountName == effectiveAccountName }
+    }
+
     private var filteredInvestments: [AssetAccount] {
-        investments.filter { filter.matches($0) }
+        scopedInvestments.filter { filter.matches($0) }
     }
 
     private var total: Double {
-        investments.reduce(0) { $0 + $1.balance }
+        scopedInvestments.reduce(0) { $0 + $1.balance }
     }
 
     var body: some View {
@@ -35,6 +50,8 @@ struct InvestmentView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.top, 6)
+
+                investmentSwitcher
 
                 SegmentedTabs(items: InvestmentFilter.allCases, selection: $filter) { $0.title }
 
@@ -96,6 +113,61 @@ struct InvestmentView: View {
                 .presentationCornerRadius(Theme.Radius.sheet)
                 .presentationBackground(Color.appBackground)
         }
+        .sheet(isPresented: $showAccountManager) {
+            InvestmentAccountsView()
+                .presentationDetents([.large])
+                .presentationCornerRadius(Theme.Radius.sheet)
+                .presentationBackground(Color.appBackground)
+        }
+    }
+
+    private var investmentSwitcher: some View {
+        HStack {
+            Spacer()
+            Menu {
+                Button {
+                    selectedInvestmentAccount = nil
+                } label: {
+                    Label(
+                        "默认账户（显示全部）",
+                        systemImage: effectiveAccountName == nil ? "checkmark" : "building.columns"
+                    )
+                }
+
+                ForEach(investmentAccounts) { account in
+                    Button {
+                        selectedInvestmentAccount = account.name
+                    } label: {
+                        Label(
+                            account.name,
+                            systemImage: effectiveAccountName == account.name ? "checkmark" : "building.columns"
+                        )
+                    }
+                }
+
+                Divider()
+
+                Button {
+                    showAccountManager = true
+                } label: {
+                    Label("管理投资账户…", systemImage: "gearshape")
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "building.columns.fill")
+                        .font(.system(size: 12, weight: .medium))
+                    Text(effectiveAccountName ?? "默认账户")
+                        .font(.system(size: 13, weight: .medium))
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                }
+                .foregroundStyle(AssetCategory.investment.tint)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(Color.appElevated, in: Capsule())
+            }
+            Spacer()
+        }
     }
 
     private func sparklinePoints(for account: AssetAccount) -> [Double] {
@@ -123,12 +195,16 @@ struct InvestmentView: View {
                             .font(.appNumber(11, weight: .regular))
                             .foregroundStyle(Color.appSecondaryText)
                     }
-                    Text(account.name)
+                    Text(account.name.isEmpty ? account.ticker : account.name)
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(Color.appPrimaryText)
-                    Text(account.subType.title)
-                        .font(.system(size: 11))
-                        .foregroundStyle(Color.appSecondaryText)
+                    Text(
+                        account.investmentAccountName.isEmpty
+                            ? account.subType.title
+                            : "\(account.subType.title) · \(account.investmentAccountName)"
+                    )
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.appSecondaryText)
                 }
 
                 Spacer(minLength: 8)

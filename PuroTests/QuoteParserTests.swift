@@ -138,4 +138,36 @@ final class QuoteParserTests: XCTestCase {
         XCTAssertEqual(MarketSymbol(ticker: "000001").eastmoneySecID, "0.000001")
         XCTAssertEqual(MarketSymbol(ticker: " 600519 ").tencentSymbol, "sh600519")
     }
+
+    // MARK: 标的搜索
+
+    func testEastmoneySearchParsesStockFundAndETF() {
+        let json = #"""
+        {"QuotationCodeTable":{"Data":[{"Code":"600519","Name":"贵州茅台","Classify":"AStock","SecurityTypeName":"沪A"},{"Code":"110011","Name":"易方达优质精选混合(QDII)A","Classify":"OTCFUND","SecurityTypeName":"基金"},{"Code":"510300","Name":"沪深300ETF华泰柏瑞","Classify":"Fund","SecurityTypeName":"基金"}]}}
+        """#
+        let suggestions = QuoteParser.eastmoneySearch(from: Data(json.utf8))
+        XCTAssertEqual(suggestions.count, 3)
+        XCTAssertEqual(suggestions[0].code, "600519")
+        XCTAssertEqual(suggestions[0].name, "贵州茅台")
+        XCTAssertEqual(suggestions[0].kind, .stock)
+        XCTAssertEqual(suggestions[1].kind, .fund)
+        XCTAssertEqual(suggestions[2].kind, .stock) // ETF 走股票行情
+    }
+
+    func testEastmoneySearchDeduplicatesCodeAndKind() {
+        let json = #"{"QuotationCodeTable":{"Data":[{"Code":"600519","Name":"贵州茅台","Classify":"AStock","SecurityTypeName":"沪A"},{"Code":"600519","Name":"贵州茅台","Classify":"AStock","SecurityTypeName":"沪A"}]}}"#
+        XCTAssertEqual(QuoteParser.eastmoneySearch(from: Data(json.utf8)).count, 1)
+    }
+
+    func testEastmoneySearchRejectsMalformedInput() {
+        XCTAssertTrue(QuoteParser.eastmoneySearch(from: Data("nope".utf8)).isEmpty)
+        XCTAssertTrue(
+            QuoteParser.eastmoneySearch(from: Data(#"{"QuotationCodeTable":null}"#.utf8)).isEmpty
+        )
+        XCTAssertTrue(
+            QuoteParser.eastmoneySearch(
+                from: Data(#"{"QuotationCodeTable":{"Data":[]}}"#.utf8)
+            ).isEmpty
+        )
+    }
 }

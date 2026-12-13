@@ -17,6 +17,7 @@ enum ModelContainerFactory {
             DailySnapshot.self,
             AssetGroup.self,
             RecurringRule.self,
+            InvestmentAccount.self,
         ])
     }
 
