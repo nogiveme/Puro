@@ -183,16 +183,6 @@ struct InvestmentView: View {
 
     // MARK: Rows
 
-    private func sparklinePoints(for account: AssetAccount) -> [Double] {
-        if let quote = quoteStore.quotes[account.ticker], quote.sparkline.count > 1 {
-            return quote.sparkline
-        }
-        return SparklineSeries.points(
-            ticker: account.ticker,
-            changePercent: account.dayChangePercent
-        )
-    }
-
     private func rowCard(_ account: AssetAccount) -> some View {
         let tint = ChangePalette.tint(
             for: account.dayChangePercent,
@@ -226,7 +216,9 @@ struct InvestmentView: View {
 
                 Spacer(minLength: 4)
 
-                SparklineView(points: sparklinePoints(for: account), color: tint)
+                if let points = quoteStore.quotes[account.ticker]?.sparkline, points.count > 1 {
+                    SparklineView(points: points, color: tint)
+                }
 
                 VStack(alignment: .trailing, spacing: 5) {
                     AmountText(

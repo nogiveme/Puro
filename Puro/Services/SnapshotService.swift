@@ -21,6 +21,8 @@ enum SnapshotService {
         )
         let snapshots = try context.fetch(descriptor)
 
+        guard !accounts.isEmpty || !snapshots.isEmpty else { return }
+
         if let existing = snapshots.first(where: { calendar.isDate($0.day, inSameDayAs: normalized) }) {
             existing.netWorth = assets - liabilities
             existing.totalAssets = assets

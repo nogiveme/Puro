@@ -13,7 +13,7 @@ struct GroupsView: View {
     @State private var deleteTarget: AssetGroup?
     @State private var isShowingDelete = false
 
-    private let palette = ["#6C5CE7", "#0A84FF", "#10B981", "#F59E0B", "#EC4899"]
+    private let palette = AccentTheme.allCases.map(\.hex)
 
     enum GroupAlertMode: Identifiable {
         case create
@@ -90,7 +90,7 @@ struct GroupsView: View {
                 } label: {
                     Image(systemName: "plus")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(AccentTheme.pink.color)
+                        .foregroundStyle(AccentTheme.taupe.color)
                 }
                 .accessibilityLabel("新建分组")
             }

@@ -45,16 +45,17 @@ enum AssetCategory: String, CaseIterable, Codable, Sendable, Identifiable {
 
     var isLiability: Bool { self == .liability }
 
-    /// 语义色，明暗模式自动切换。
-    var tint: Color {
+    var palette: AccentTheme {
         switch self {
-        case .investment: Color(light: 0x6C5CE7, dark: 0x8B7CFF)
-        case .liquid: Color(light: 0x0A84FF, dark: 0x4B93FF)
-        case .fixed: Color(light: 0x10B981, dark: 0x30D68A)
-        case .receivable: Color(light: 0xF59E0B, dark: 0xFFB340)
-        case .liability: Color(light: 0xEF4444, dark: 0xFF6B6B)
+        case .investment: .iris
+        case .liquid: .coral
+        case .fixed: .sand
+        case .receivable: .ivory
+        case .liability: .taupe
         }
     }
+
+    var tint: Color { palette.swatch }
 }
 
 // MARK: - InvestmentSubType
@@ -182,21 +183,45 @@ enum AppearanceMode: String, CaseIterable, Codable, Sendable, Identifiable {
 }
 
 enum AccentTheme: String, CaseIterable, Codable, Sendable, Identifiable {
-    case purple
-    case blue
-    case green
-    case orange
-    case pink
+    // 保留旧设置的存储键。
+    case iris = "purple"
+    case coral = "orange"
+    case sand = "green"
+    case ivory = "blue"
+    case taupe = "pink"
 
     var id: String { rawValue }
 
+    var title: String {
+        switch self {
+        case .iris: "鸢尾蓝"
+        case .coral: "珊瑚橙"
+        case .sand: "浅沙金"
+        case .ivory: "象牙白"
+        case .taupe: "暖灰褐"
+        }
+    }
+
+    var hex: String {
+        switch self {
+        case .iris: "#556DEA"
+        case .coral: "#FD8D6A"
+        case .sand: "#E6DAAE"
+        case .ivory: "#F4F5EB"
+        case .taupe: "#A99E8E"
+        }
+    }
+
+    var swatch: Color { Color(hexString: hex) }
+
+    // 浅色样本用于色块，文字与白字按钮使用同色系深色。
     var color: Color {
         switch self {
-        case .purple: Color(light: 0x6C5CE7, dark: 0x8B7CFF)
-        case .blue: Color(light: 0x0A84FF, dark: 0x4B93FF)
-        case .green: Color(light: 0x10B981, dark: 0x30D68A)
-        case .orange: Color(light: 0xF59E0B, dark: 0xFFB340)
-        case .pink: Color(light: 0xEC4899, dark: 0xF472B6)
+        case .iris: swatch
+        case .coral: Color(hex: 0xAF4930)
+        case .sand: Color(hex: 0x806629)
+        case .ivory: Color(hex: 0x63694B)
+        case .taupe: Color(hex: 0x726557)
         }
     }
 }

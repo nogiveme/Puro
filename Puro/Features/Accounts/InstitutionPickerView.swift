@@ -177,5 +177,5 @@ struct InstitutionPickerView: View {
 
 #Preview {
     InstitutionPickerView(currentName: "招商银行") { _ in }
-        .environment(\.appAccent, AccentTheme.purple.color)
+        .environment(\.appAccent, AccentTheme.iris.color)
 }

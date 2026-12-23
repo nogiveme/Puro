@@ -42,10 +42,10 @@ struct TrendAndReportView: View {
 
     private var yDomain: ClosedRange<Double> {
         let values = points.map(\.netWorth)
-        guard let minimum = values.min(), let maximum = values.max(), minimum < maximum else {
+        guard let minimum = values.min(), let maximum = values.max() else {
             return 0...1
         }
-        let padding = (maximum - minimum) * 0.14
+        let padding = maximum == minimum ? max(abs(maximum) * 0.01, 1) : (maximum - minimum) * 0.14
         return (minimum - padding)...(maximum + padding)
     }
 
@@ -59,7 +59,7 @@ struct TrendAndReportView: View {
                 hero
                 rangePicker
                 chartSection
-                reportSection
+                if !accounts.isEmpty || !snapshots.isEmpty { reportSection }
             }
             .padding(.horizontal, Theme.Spacing.screen)
             .padding(.top, 6)
@@ -101,10 +101,12 @@ struct TrendAndReportView: View {
     private var hero: some View {
         VStack(spacing: 8) {
             AmountText(value: latestNetWorth, size: 40, hidden: amountsHidden)
-            ChangeChip(
-                text: "\(MoneyFormat.currency(rangeChange, signed: true)) (\(MoneyFormat.percent(rangeChangePercent)))",
-                tint: ChangePalette.tint(for: rangeChange, redUpGreenDown: redUpGreenDown)
-            )
+            if points.count > 1 {
+                ChangeChip(
+                    text: "\(MoneyFormat.currency(rangeChange, signed: true)) (\(MoneyFormat.percent(rangeChangePercent)))",
+                    tint: ChangePalette.tint(for: rangeChange, redUpGreenDown: redUpGreenDown)
+                )
+            }
         }
         .frame(maxWidth: .infinity)
     }
@@ -142,26 +144,11 @@ struct TrendAndReportView: View {
             if points.count > 1 {
                 Chart {
                     ForEach(points, id: \.day) { point in
-                        AreaMark(
-                            x: .value("日期", point.day),
-                            y: .value("净值", point.netWorth)
-                        )
-                        .interpolationMethod(.catmullRom)
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [accent.opacity(0.30), accent.opacity(0.02)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                    }
-
-                    ForEach(points, id: \.day) { point in
                         LineMark(
                             x: .value("日期", point.day),
                             y: .value("净值", point.netWorth)
                         )
-                        .interpolationMethod(.catmullRom)
+                        .interpolationMethod(.monotone)
                         .foregroundStyle(accent)
                         .lineStyle(StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
                     }
@@ -177,11 +164,15 @@ struct TrendAndReportView: View {
                         )
                         .foregroundStyle(accent)
                         .symbolSize(70)
-                        .annotation(position: .top, spacing: 8) {
+                        .annotation(
+                            position: .top, spacing: 8,
+                            overflowResolution: .init(x: .fit(to: .plot), y: .fit(to: .plot))
+                        ) {
                             tooltip(selected)
                         }
                     }
                 }
+                .chartPlotStyle { plot in plot.clipped() }
                 .chartXSelection(value: $selectedDate)
                 .chartYScale(domain: yDomain)
                 .chartXAxis {

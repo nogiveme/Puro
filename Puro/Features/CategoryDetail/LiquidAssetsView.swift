@@ -28,7 +28,7 @@ struct LiquidAssetsView: View {
         liquidAccounts.reduce(0) { $0 + $1.balance }
     }
 
-    private var tint: Color { AssetCategory.liquid.tint }
+    private var tint: Color { AssetCategory.liquid.palette.color }
 
     var body: some View {
         ScrollView {

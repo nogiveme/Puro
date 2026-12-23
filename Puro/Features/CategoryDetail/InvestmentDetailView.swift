@@ -87,25 +87,12 @@ struct InvestmentDetailView: View {
                     .font(.appNumber(11, weight: .medium))
                     .foregroundStyle(Color.appSecondaryText)
             }
-            SparklineView(
-                points: sparklinePoints(for: account),
-                color: tint,
-                size: CGSize(width: 200, height: 56)
-            )
-            .padding(.top, 4)
+            if let points = quoteStore.quotes[account.ticker]?.sparkline, points.count > 1 {
+                SparklineView(points: points, color: tint, size: CGSize(width: 200, height: 56))
+                    .padding(.top, 4)
+            }
         }
         .frame(maxWidth: .infinity)
-    }
-
-    private func sparklinePoints(for account: AssetAccount) -> [Double] {
-        if let quote = quoteStore.quotes[account.ticker], quote.sparkline.count > 1 {
-            return quote.sparkline
-        }
-        return SparklineSeries.points(
-            ticker: account.ticker,
-            changePercent: account.dayChangePercent,
-            count: 24
-        )
     }
 
     private func metrics(_ account: AssetAccount) -> some View {

@@ -285,11 +285,11 @@ struct AccountEditorView: View {
 
             Text(suggestion.kind == .fund ? "基金" : "股票")
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(suggestion.kind == .fund ? AccentTheme.orange.color : AccentTheme.purple.color)
+                .foregroundStyle(suggestion.kind == .fund ? AccentTheme.coral.color : AccentTheme.iris.color)
                 .padding(.horizontal, 7)
                 .padding(.vertical, 3)
                 .background(
-                    (suggestion.kind == .fund ? AccentTheme.orange.color : AccentTheme.purple.color)
+                    (suggestion.kind == .fund ? AccentTheme.coral.color : AccentTheme.iris.color)
                         .opacity(0.14),
                     in: Capsule()
                 )
@@ -549,13 +549,7 @@ struct AccountEditorView: View {
     }
 
     private static func defaultBrandHex(for category: AssetCategory) -> String {
-        switch category {
-        case .investment: "#6C5CE7"
-        case .liquid: "#0A84FF"
-        case .fixed: "#10B981"
-        case .receivable: "#F59E0B"
-        case .liability: "#EF4444"
-        }
+        category.palette.hex
     }
 
     // MARK: Actions
@@ -674,6 +668,6 @@ struct AccountEditorView: View {
 
 #Preview {
     AccountEditorView(category: .liquid, account: nil)
-        .environment(\.appAccent, AccentTheme.purple.color)
+        .environment(\.appAccent, AccentTheme.iris.color)
         .modelContainer(PreviewSeeder.previewContainer())
 }

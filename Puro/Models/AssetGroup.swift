@@ -6,11 +6,11 @@ import SwiftData
 final class AssetGroup {
     var id: UUID = UUID()
     var name: String = ""
-    var colorHex: String = "#6C5CE7"
+    var colorHex: String = "#556DEA"
     var sortOrder: Int = 0
     var createdAt: Date = Date()
 
-    init(name: String, colorHex: String = "#6C5CE7", sortOrder: Int = 0) {
+    init(name: String, colorHex: String = "#556DEA", sortOrder: Int = 0) {
         self.id = UUID()
         self.name = name
         self.colorHex = colorHex

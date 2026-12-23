@@ -14,11 +14,12 @@ struct SettingsView: View {
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
 
     @AppStorage(SettingsKey.appearanceMode) private var appearanceRaw: String = AppearanceMode.system.rawValue
-    @AppStorage(SettingsKey.accentTheme) private var accentRaw: String = AccentTheme.purple.rawValue
+    @AppStorage(SettingsKey.accentTheme) private var accentRaw: String = AccentTheme.iris.rawValue
     @AppStorage(SettingsKey.privacyLockEnabled) private var privacyLockEnabled = true
     @AppStorage(SettingsKey.redUpGreenDown) private var redUpGreenDown = false
 
     @State private var exportedFile: ExportedCSV?
+    @State private var showThemes = false
     @State private var isImporting = false
     @State private var alertMessage = ""
     @State private var isShowingAlert = false
@@ -34,7 +35,7 @@ struct SettingsView: View {
     }
 
     private var accentTheme: AccentTheme {
-        AccentTheme(rawValue: accentRaw) ?? .purple
+        AccentTheme(rawValue: accentRaw) ?? .iris
     }
 
     var body: some View {
@@ -74,6 +75,12 @@ struct SettingsView: View {
                 NavigationBackButton(label: "")
             }
         }
+        .sheet(isPresented: $showThemes) {
+            themePicker
+                .presentationDetents([.height(380), .large])
+                .presentationCornerRadius(Theme.Radius.sheet)
+                .presentationBackground(Color.appBackground)
+        }
         .sheet(item: $exportedFile) { file in
             ShareSheet(items: [file.url])
         }
@@ -107,34 +114,57 @@ struct SettingsView: View {
 
     // MARK: Cards
 
-    private var appearanceCard: some View {
-        SettingsCard {
-            SettingsRow(symbol: "paintbrush.fill", title: "外观与主题", tint: AccentTheme.purple.color) {
-                HStack(spacing: 8) {
-                    ForEach(AccentTheme.allCases) { theme in
-                        Button {
-                            accentRaw = theme.rawValue
-                        } label: {
-                            Circle()
-                                .fill(theme.color)
-                                .frame(width: 15, height: 15)
-                                .overlay {
-                                    if accentTheme == theme {
-                                        Image(systemName: "checkmark")
-                                            .font(.system(size: 8, weight: .bold))
-                                            .foregroundStyle(.white)
-                                    }
-                                }
+    private var themePicker: some View {
+        NavigationStack {
+            List(AccentTheme.allCases) { theme in
+                Button {
+                    accentRaw = theme.rawValue
+                } label: {
+                    HStack(spacing: 14) {
+                        RoundedRectangle(cornerRadius: 9)
+                            .fill(theme.swatch)
+                            .frame(width: 32, height: 32)
+                            .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.primary.opacity(0.12)))
+                        Text(theme.title).foregroundStyle(Color.appPrimaryText)
+                        Spacer()
+                        if theme == accentTheme {
+                            Image(systemName: "checkmark").foregroundStyle(accent)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("主题色 \(theme.rawValue)")
                     }
+                    .frame(minHeight: 54)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityAddTraits(theme == accentTheme ? .isSelected : [])
+                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                .listRowBackground(Color.appCard)
+            }
+            .scrollContentBackground(.hidden)
+            .appScreenBackground()
+            .navigationTitle("外观与主题")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { showThemes = false }
                 }
             }
+        }
+    }
+
+    private var appearanceCard: some View {
+        SettingsCard {
+            Button {
+                showThemes = true
+            } label: {
+                SettingsRow(symbol: "paintbrush.fill", title: "外观与主题", tint: accent) {
+                    Text(accentTheme.title).foregroundStyle(Color.appSecondaryText)
+                    SettingsChevron()
+                }
+            }
+            .buttonStyle(.plain)
 
             SettingsDivider()
 
-            SettingsRow(symbol: "circle.lefthalf.filled", title: "显示模式", tint: AccentTheme.blue.color) {
+            SettingsRow(symbol: "circle.lefthalf.filled", title: "显示模式", tint: AccentTheme.iris.color) {
                 Menu {
                     ForEach(AppearanceMode.allCases) { mode in
                         Button(mode.title) {
@@ -153,7 +183,7 @@ struct SettingsView: View {
 
             SettingsDivider()
 
-            SettingsRow(symbol: "arrow.up.arrow.down", title: "涨跌颜色", tint: AccentTheme.orange.color) {
+            SettingsRow(symbol: "arrow.up.arrow.down", title: "涨跌颜色", tint: AccentTheme.coral.color) {
                 Menu {
                     Button("绿涨红跌") { redUpGreenDown = false }
                     Button("红涨绿跌") { redUpGreenDown = true }
@@ -169,7 +199,7 @@ struct SettingsView: View {
 
             SettingsDivider()
 
-            SettingsRow(symbol: "yensign.circle.fill", title: "主币种", tint: AccentTheme.green.color) {
+            SettingsRow(symbol: "yensign.circle.fill", title: "主币种", tint: AccentTheme.ivory.color) {
                 Text("CNY")
                     .font(.system(size: 14))
                     .foregroundStyle(Color.appSecondaryText)
@@ -182,7 +212,7 @@ struct SettingsView: View {
             Button {
                 router.push(.groups)
             } label: {
-                SettingsRow(symbol: "square.grid.2x2.fill", title: "自定义分组", tint: AccentTheme.pink.color) {
+                SettingsRow(symbol: "square.grid.2x2.fill", title: "自定义分组", tint: AccentTheme.taupe.color) {
                     HStack(spacing: 4) {
                         Text("\(groups.count) 组")
                             .font(.system(size: 14))
@@ -198,7 +228,7 @@ struct SettingsView: View {
             Button {
                 router.push(.recurringRules)
             } label: {
-                SettingsRow(symbol: "calendar.badge.clock", title: "自动记账与提醒", tint: AccentTheme.orange.color) {
+                SettingsRow(symbol: "calendar.badge.clock", title: "自动记账与提醒", tint: AccentTheme.coral.color) {
                     HStack(spacing: 4) {
                         Text("\(rules.count) 条规则")
                             .font(.system(size: 14))
@@ -214,7 +244,7 @@ struct SettingsView: View {
     private var privacyCard: some View {
         VStack(alignment: .leading, spacing: 6) {
             SettingsCard {
-                SettingsRow(symbol: "faceid", title: "Face ID 与隐私模糊", tint: AccentTheme.green.color) {
+                SettingsRow(symbol: "faceid", title: "Face ID 与隐私模糊", tint: AccentTheme.ivory.color) {
                     Toggle("隐私锁", isOn: $privacyLockEnabled)
                         .labelsHidden()
                         .tint(accent)
@@ -236,7 +266,7 @@ struct SettingsView: View {
             Button {
                 exportCSV()
             } label: {
-                SettingsRow(symbol: "square.and.arrow.up.fill", title: "CSV 数据导出", tint: AccentTheme.blue.color) {
+                SettingsRow(symbol: "square.and.arrow.up.fill", title: "CSV 数据导出", tint: AccentTheme.iris.color) {
                     HStack(spacing: 4) {
                         Text("\(accounts.count) 个账户")
                             .font(.system(size: 14))
@@ -252,7 +282,7 @@ struct SettingsView: View {
             Button {
                 isImporting = true
             } label: {
-                SettingsRow(symbol: "square.and.arrow.down.fill", title: "CSV 数据导入", tint: AccentTheme.green.color) {
+                SettingsRow(symbol: "square.and.arrow.down.fill", title: "CSV 数据导入", tint: AccentTheme.ivory.color) {
                     SettingsChevron()
                 }
             }
@@ -260,7 +290,7 @@ struct SettingsView: View {
 
             SettingsDivider()
 
-            SettingsRow(symbol: "icloud.fill", title: "iCloud 同步与备份", tint: AccentTheme.blue.color) {
+            SettingsRow(symbol: "icloud.fill", title: "iCloud 同步与备份", tint: AccentTheme.iris.color) {
                 Text(sharedStoreConfigured ? "已配置" : "需配置")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(
@@ -275,7 +305,7 @@ struct SettingsView: View {
             Button {
                 router.push(.trend)
             } label: {
-                SettingsRow(symbol: "chart.line.uptrend.xyaxis", title: "净资产走势", tint: AccentTheme.purple.color) {
+                SettingsRow(symbol: "chart.line.uptrend.xyaxis", title: "净资产走势", tint: AccentTheme.iris.color) {
                     SettingsChevron()
                 }
             }
@@ -286,7 +316,7 @@ struct SettingsView: View {
             Button {
                 router.push(.allocation)
             } label: {
-                SettingsRow(symbol: "chart.pie.fill", title: "资产分配", tint: AccentTheme.blue.color) {
+                SettingsRow(symbol: "chart.pie.fill", title: "资产分配", tint: AccentTheme.iris.color) {
                     SettingsChevron()
                 }
             }

@@ -200,12 +200,6 @@ enum CSVService {
     }
 
     private static func brandHex(for category: AssetCategory) -> String {
-        switch category {
-        case .investment: "#6C5CE7"
-        case .liquid: "#0A84FF"
-        case .fixed: "#10B981"
-        case .receivable: "#F59E0B"
-        case .liability: "#EF4444"
-        }
+        category.palette.hex
     }
 }

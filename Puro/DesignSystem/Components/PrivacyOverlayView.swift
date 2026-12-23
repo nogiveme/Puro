@@ -73,5 +73,5 @@ struct PrivacyOverlayView: View {
             authenticator: { true }
         )
     )
-    .environment(\.appAccent, AccentTheme.purple.color)
+    .environment(\.appAccent, AccentTheme.iris.color)
 }

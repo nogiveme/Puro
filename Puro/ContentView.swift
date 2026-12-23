@@ -10,14 +10,14 @@ struct ContentView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(SettingsKey.appearanceMode) private var appearanceRaw: String = AppearanceMode.system.rawValue
-    @AppStorage(SettingsKey.accentTheme) private var accentRaw: String = AccentTheme.purple.rawValue
+    @AppStorage(SettingsKey.accentTheme) private var accentRaw: String = AccentTheme.iris.rawValue
 
     private var appearance: AppearanceMode {
         AppearanceMode(rawValue: appearanceRaw) ?? .system
     }
 
     private var accent: AccentTheme {
-        AccentTheme(rawValue: accentRaw) ?? .purple
+        AccentTheme(rawValue: accentRaw) ?? .iris
     }
 
     var body: some View {

@@ -7,12 +7,12 @@ struct HomeOverviewView: View {
     @Environment(QuoteStore.self) private var quoteStore
     @Environment(QuoteRefreshController.self) private var refreshController
     @Environment(\.appAccent) private var accent
-    @Environment(\.colorScheme) private var colorScheme
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
     @Query(sort: \DailySnapshot.day) private var snapshots: [DailySnapshot]
     @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
     @AppStorage(SettingsKey.redUpGreenDown) private var redUpGreenDown = false
     @State private var showAllocation = false
+    @State private var newAccount: AccountEditorTarget?
 
     private var activeAccounts: [AssetAccount] {
         accounts.filter { !$0.isArchived }
@@ -43,28 +43,17 @@ struct HomeOverviewView: View {
         .refreshable { [controller = refreshController] in
             await controller.refresh()
         }
-        .safeAreaInset(edge: .bottom) {
-            AllocationTriggerBar(segments: allocationSegments) {
-                showAllocation = true
-            }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Color.clear.frame(height: AllocationDrawer.handleHeight)
         }
-        .sheet(isPresented: $showAllocation) {
-            NavigationStack {
-                AllocationView(
-                    isSheet: true,
-                    onOpenCategory: { category in
-                        showAllocation = false
-                        router.push(.category(category))
-                    },
-                    onOpenHolding: { accountID in
-                        showAllocation = false
-                        router.push(.investmentDetail(accountID))
-                    }
-                )
-            }
-            .presentationDetents([.large])
-            .presentationCornerRadius(Theme.Radius.sheet)
-            .presentationBackground(Color.appBackground)
+        .accessibilityHidden(showAllocation)
+        .overlay {
+            AllocationDrawer(isExpanded: $showAllocation, segments: allocationSegments)
+        }
+        .sheet(item: $newAccount) { target in
+            AccountEditorView(category: target.category, account: nil)
+                .presentationCornerRadius(Theme.Radius.sheet)
+                .presentationBackground(Color.appBackground)
         }
         .appScreenBackground()
         .toolbar(.hidden, for: .navigationBar)
@@ -102,18 +91,31 @@ struct HomeOverviewView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("设置")
 
-            Button {
-                router.presentQuickAction(.updateBalance)
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 34, height: 34)
-                    .background(accent, in: Circle())
+            if activeAccounts.isEmpty {
+                Menu {
+                    ForEach(AssetCategory.allCases) { category in
+                        Button(category.title) {
+                            newAccount = AccountEditorTarget(category: category, account: nil)
+                        }
+                    }
+                } label: { addIcon }
+                .accessibilityLabel("添加账户")
+            } else {
+                Button {
+                    router.presentQuickAction(.updateBalance)
+                } label: { addIcon }
+                .buttonStyle(.plain)
+                .accessibilityLabel("记一笔")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("记一笔")
         }
+    }
+
+    private var addIcon: some View {
+        Image(systemName: "plus")
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 34, height: 34)
+            .background(accent, in: Circle())
     }
 
     // MARK: Hero
@@ -138,7 +140,8 @@ struct HomeOverviewView: View {
     // MARK: Category cards
 
     private var cards: some View {
-        VStack(spacing: 10) {
+        let summary = self.summary
+        return VStack(spacing: 10) {
             ForEach(AssetCategory.allCases) { category in
                 Button {
                     router.push(.category(category))
@@ -146,7 +149,6 @@ struct HomeOverviewView: View {
                     CategoryCard(
                         category: category,
                         amount: summary.total(for: category),
-                        share: summary.share(for: category),
                         hidden: amountsHidden
                     )
                 }
@@ -155,12 +157,14 @@ struct HomeOverviewView: View {
         }
     }
 
-    private var allocationSegments: [AllocationTriggerBar.Segment] {
-        AssetCategory.allCases.map { category in
-            AllocationTriggerBar.Segment(
+    private var allocationSegments: [AllocationDrawer.Segment] {
+        let totals = summary
+        return AssetCategory.allCases.compactMap { category in
+            guard totals.total(for: category) > 0 else { return nil }
+            return AllocationDrawer.Segment(
                 id: category.rawValue,
                 color: category.tint,
-                value: summary.total(for: category)
+                value: totals.total(for: category)
             )
         }
     }

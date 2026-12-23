@@ -51,16 +51,16 @@ extension Color {
 }
 
 extension Color {
-    static let appBackground = Color(light: 0xF6F6F9, dark: 0x0A0A0F)
-    static let appCard = Color(light: 0xFFFFFF, dark: 0x17171D)
-    static let appElevated = Color(light: 0xF1F1F5, dark: 0x23232C)
-    static let appStroke = Color(light: 0xECECF1, dark: 0x2B2B35)
-    static let appPrimaryText = Color(light: 0x14141A, dark: 0xF5F5F7)
-    static let appSecondaryText = Color(light: 0x8A8A94, dark: 0x8E8E99)
-    static let appTertiaryText = Color(light: 0xB4B4BE, dark: 0x6E6E78)
-    static let appPositive = Color(light: 0x0EA47A, dark: 0x30D68A)
-    static let appNegative = Color(light: 0xE5484D, dark: 0xFF6B6B)
-    static let appSelection = Color(light: 0xE7E3FF, dark: 0x2C2645)
+    static let appBackground = Color(light: 0xF4F5EB, dark: 0x17181C)
+    static let appCard = Color(light: 0xFFFFFF, dark: 0x23242A)
+    static let appElevated = Color(light: 0xEEEEE5, dark: 0x23232C)
+    static let appStroke = Color(light: 0xE4E3D9, dark: 0x2B2B35)
+    static let appPrimaryText = Color(light: 0x22232B, dark: 0xF5F5F7)
+    static let appSecondaryText = Color(light: 0x686860, dark: 0x8E8E99)
+    static let appTertiaryText = Color(light: 0x868379, dark: 0x6E6E78)
+    static let appPositive = Color(light: 0x247759, dark: 0x30D68A)
+    static let appNegative = Color(light: 0xBB493B, dark: 0xFF6B6B)
+    static let appSelection = Color(light: 0xE5E9FF, dark: 0x303757)
 }
 
 // MARK: - Change colors
@@ -94,7 +94,7 @@ extension View {
 // MARK: - Accent
 
 private struct AppAccentKey: EnvironmentKey {
-    static let defaultValue: Color = AccentTheme.purple.color
+    static let defaultValue: Color = AccentTheme.iris.color
 }
 
 extension EnvironmentValues {

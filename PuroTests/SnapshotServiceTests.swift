@@ -78,6 +78,8 @@ final class SnapshotServiceTests: XCTestCase {
 
     func testBackfillIsNoOpWhenTodayExists() throws {
         let context = try makeContext()
+        context.insert(AssetAccount(name: "现金", category: .liquid, balance: 100))
+        try context.save()
         try SnapshotService.captureToday(context: context)
         let before = try context.fetchCount(FetchDescriptor<DailySnapshot>())
 

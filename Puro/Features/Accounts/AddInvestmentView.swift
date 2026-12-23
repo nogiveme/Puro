@@ -272,7 +272,7 @@ struct AddInvestmentView: View {
             subType: suggestion.kind == .fund ? .fund : .stock,
             ticker: suggestion.code,
             symbolName: suggestion.kind == .fund ? "chart.pie.fill" : "chart.line.uptrend.xyaxis",
-            brandHex: "#6C5CE7",
+            brandHex: "#556DEA",
             balance: 0,
             costBasis: 0,
             shares: 0,
@@ -293,6 +293,6 @@ struct AddInvestmentView: View {
 
 #Preview {
     AddInvestmentView(initialAccountName: "华泰证券")
-        .environment(\.appAccent, AccentTheme.purple.color)
+        .environment(\.appAccent, AccentTheme.iris.color)
         .modelContainer(PreviewSeeder.previewContainer())
 }

@@ -41,21 +41,3 @@ struct SparklineView: View {
         return points.map { ($0 - minimum) / span }
     }
 }
-
-/// 用 ticker 与涨跌幅生成稳定的 5 日/12 点迷你曲线（Phase 3 接入真实行情前的占位）。
-enum SparklineSeries {
-    static func points(ticker: String, changePercent: Double, count: Int = 12) -> [Double] {
-        var seed = 0.0
-        for scalar in ticker.unicodeScalars {
-            seed += Double(scalar.value)
-        }
-        var result: [Double] = []
-        for index in 0..<count {
-            let progress = count > 1 ? Double(index) / Double(count - 1) : 1
-            let wave = sin(Double(index) * 1.31 + seed * 0.013) * 0.22
-            let trend = (changePercent / 100) * progress * 2.4
-            result.append(0.5 + trend + wave)
-        }
-        return result
-    }
-}

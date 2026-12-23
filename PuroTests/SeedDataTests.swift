@@ -74,14 +74,66 @@ final class SeedDataTests: XCTestCase {
         XCTAssertEqual(latest.netWorth - threeMonthSnapshot.netWorth, 34_200, accuracy: 0.5)
     }
 
-    func testSeedingIsIdempotent() throws {
+    func testEmptyLaunchDoesNotCreateRecords() throws {
+        let store = try ModelContainerFactory.makeInMemory()
+        let context = store.mainContext
+        try LegacyDemoCleanup.run(in: context)
+        try SnapshotService.backfill(context: context)
+        _ = try RecurringEngine.applyDueRules(context: context)
+        try SnapshotService.captureToday(context: context)
+        try assertEmpty(context)
+    }
+
+    func testLegacyDemoRemovedOnceIncludingSnapshotsAndRules() throws {
         let context = try makeSeededContext()
-        let before = try context.fetchCount(FetchDescriptor<AssetAccount>())
-        try PreviewSeeder.seed(in: context)
-        let after = try context.fetchCount(FetchDescriptor<AssetAccount>())
-        // seed(in:) 不做去重，只有 seedIfNeeded 会；直接调用会重复，故只验证首启数量。
-        XCTAssertEqual(before, 15)
-        XCTAssertEqual(after, 30)
+        try SnapshotService.captureToday(context: context)
+        try LegacyDemoCleanup.run(in: context)
+        try LegacyDemoCleanup.run(in: context)
+        try SnapshotService.captureToday(context: context)
+        try assertEmpty(context)
+    }
+
+    private func assertEmpty(_ context: ModelContext) throws {
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<AssetAccount>()), 0)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<DailySnapshot>()), 0)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<BalanceRecord>()), 0)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<AssetGroup>()), 0)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<InvestmentAccount>()), 0)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<RecurringRule>()), 0)
+    }
+
+    func testCleanupKeepsUserAccountWithSameNameAndManualHistory() throws {
+        let context = try makeSeededContext()
+        let cash = AssetAccount(name: "现金", category: .liquid, balance: 123)
+        context.insert(cash)
+        let edited = try XCTUnwrap(context.fetch(FetchDescriptor<AssetAccount>()).first {
+            $0.name == "家用轿车"
+        })
+        edited.balance = 20000
+        let record = BalanceRecord(
+            account: edited, delta: -2000, resultingBalance: 20000, type: .balanceUpdate
+        )
+        context.insert(record)
+        try context.save()
+
+        try LegacyDemoCleanup.run(in: context)
+        let accounts = try context.fetch(FetchDescriptor<AssetAccount>())
+        XCTAssertEqual(Set(accounts.map(\.id)), Set([cash.id, edited.id]))
+        let history = try context.fetch(FetchDescriptor<BalanceRecord>())
+        XCTAssertEqual(history.map(\.id), [record.id])
+        try SnapshotService.captureToday(context: context)
+        let snapshots = try context.fetch(FetchDescriptor<DailySnapshot>())
+        XCTAssertEqual(snapshots.map(\.netWorth), [20123])
+    }
+
+    func testCleanupSkipsUnrelatedSnapshotWithSameWorth() throws {
+        let store = try ModelContainerFactory.makeInMemory()
+        let context = store.mainContext
+        let snapshot = PreviewSeeder.makeSnapshot(day: Date(), netWorth: 385800)
+        context.insert(snapshot)
+        try context.save()
+        try LegacyDemoCleanup.run(in: context)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<DailySnapshot>()), 1)
     }
 
     func testMoneyFormatting() {

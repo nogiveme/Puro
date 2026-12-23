@@ -4,7 +4,7 @@ struct TreemapEntry: Identifiable {
     let id: String
     let label: String
     let amount: Double
-    let color: Color
+    let palette: AccentTheme
 }
 
 /// 按面积比例铺满矩形的色块图（squarified treemap，纯函数便于单测）。
@@ -51,13 +51,13 @@ struct TreemapView: View {
                 Text(MoneyFormat.currency(block.entry.amount))
                     .font(.appNumber(15, weight: .bold))
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(block.entry.palette == .iris ? Color.white : Color(hex: 0x22232B))
             .lineLimit(1)
             .minimumScaleFactor(0.7)
             .padding(10)
             .frame(width: width, height: height, alignment: .topLeading)
             .background(
-                block.entry.color,
+                block.entry.palette.swatch,
                 in: RoundedRectangle(cornerRadius: 14, style: .continuous)
             )
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))

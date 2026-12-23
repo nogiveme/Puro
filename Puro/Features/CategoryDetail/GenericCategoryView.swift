@@ -88,7 +88,7 @@ struct GenericCategoryView: View {
                 } label: {
                     Image(systemName: "plus")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(category.tint)
+                        .foregroundStyle(category.palette.color)
                 }
                 .accessibilityLabel("新增账户")
             }
@@ -108,7 +108,7 @@ struct GenericCategoryView: View {
                     .fill(category.tint.opacity(0.14))
                 Image(systemName: account.symbolName)
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(category.tint)
+                    .foregroundStyle(category.palette.color)
             }
             .frame(width: 34, height: 34)
 

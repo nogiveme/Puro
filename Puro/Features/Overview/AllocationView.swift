@@ -3,12 +3,11 @@ import SwiftData
 
 /// 屏 2（深色稿）：资产分配色块图。
 struct AllocationView: View {
-    var isSheet: Bool = false
+    var embedded: Bool = false
     var onOpenCategory: ((AssetCategory) -> Void)? = nil
     var onOpenHolding: ((UUID) -> Void)? = nil
 
     @Environment(AppRouter.self) private var router
-    @Environment(\.appAccent) private var accent
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
 
     @State private var mode: AllocationMode = .assets
@@ -39,13 +38,10 @@ struct AllocationView: View {
             .sorted { $0.balance > $1.balance }
     }
 
-    private var investmentTotal: Double {
-        investments.reduce(0) { $0 + $1.balance }
-    }
-
     private var entries: [TreemapEntry] {
         switch mode {
         case .assets:
+            let summary = self.summary
             return AssetCategory.allCases.compactMap { category in
                 let total = summary.total(for: category)
                 guard total > 0 else { return nil }
@@ -53,34 +49,45 @@ struct AllocationView: View {
                     id: category.rawValue,
                     label: "\(category.title) \(MoneyFormat.sharePercent(summary.share(for: category)))",
                     amount: total,
-                    color: category.tint
+                    palette: category.palette
                 )
             }
         case .portfolio:
+            let investments = self.investments
+            let investmentTotal = investments.reduce(0) { $0 + $1.balance }
             return investments.enumerated().map { index, account in
                 let share = investmentTotal > 0 ? account.balance / investmentTotal : 0
                 return TreemapEntry(
                     id: account.id.uuidString,
                     label: "\(account.name) \(MoneyFormat.sharePercent(share))",
                     amount: account.balance,
-                    color: palette[index % palette.count]
+                    palette: AccentTheme.allCases[index % AccentTheme.allCases.count]
                 )
             }
         }
     }
 
-    private var palette: [Color] {
-        [
-            accent,
-            AssetCategory.liquid.tint,
-            AssetCategory.fixed.tint,
-            AssetCategory.receivable.tint,
-            AccentTheme.pink.color,
-        ]
+    var body: some View {
+        if embedded {
+            content
+        } else {
+            content
+                .appScreenBackground()
+                .navigationTitle("资产分配")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(Color.appBackground, for: .navigationBar)
+                .navigationBarBackButtonHidden(true)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        NavigationBackButton(label: "资产")
+                    }
+                }
+        }
     }
 
-    var body: some View {
-        VStack(spacing: 14) {
+    private var content: some View {
+        let entries = self.entries
+        return VStack(spacing: 14) {
             SegmentedTabs(items: AllocationMode.allCases, selection: $mode) { $0.title }
 
             if entries.isEmpty {
@@ -101,16 +108,6 @@ struct AllocationView: View {
         .padding(.top, 8)
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .appScreenBackground()
-        .navigationTitle("资产分配")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(Color.appBackground, for: .navigationBar)
-        .navigationBarBackButtonHidden(true)
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                NavigationBackButton(label: isSheet ? "关闭" : "资产")
-            }
-        }
     }
 
     private func handleSelection(_ entry: TreemapEntry) {

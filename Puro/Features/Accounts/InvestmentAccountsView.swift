@@ -92,7 +92,7 @@ struct InvestmentAccountsView: View {
                     } label: {
                         Image(systemName: "plus")
                             .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(AccentTheme.purple.color)
+                            .foregroundStyle(AccentTheme.iris.color)
                     }
                     .accessibilityLabel("新建投资账户")
                 }
@@ -120,10 +120,10 @@ struct InvestmentAccountsView: View {
         HStack(spacing: 12) {
             ZStack {
                 Circle()
-                    .fill(AccentTheme.purple.color.opacity(0.14))
+                    .fill(AccentTheme.iris.color.opacity(0.14))
                 Image(systemName: "building.columns.fill")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(AccentTheme.purple.color)
+                    .foregroundStyle(AccentTheme.iris.color)
             }
             .frame(width: 32, height: 32)
 

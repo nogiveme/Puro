@@ -281,6 +281,6 @@ struct RecurringRuleEditorView: View {
 
 #Preview {
     RecurringRuleEditorView(rule: nil)
-        .environment(\.appAccent, AccentTheme.purple.color)
+        .environment(\.appAccent, AccentTheme.iris.color)
         .modelContainer(PreviewSeeder.previewContainer())
 }

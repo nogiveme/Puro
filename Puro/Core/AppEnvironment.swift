@@ -52,16 +52,22 @@ enum ModelContainerFactory {
     }
 }
 
-/// App 级单例。首次启动注入演示数据，保证 TestFlight 打开即见设计稿界面。
+/// App 级单例。新账本保持为空。
 @MainActor
 enum AppEnvironment {
     static let container: ModelContainer = {
         do {
             let container = try ModelContainerFactory.makeShared()
-            // 单元测试宿主 App 不需要演示数据，避免拖慢 CI。
+            // 测试使用独立的内存容器。
             if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
-                try PreviewSeeder.seedIfNeeded(in: container)
                 let context = container.mainContext
+                do {
+                    try LegacyDemoCleanup.run(in: context)
+                } catch {
+                    context.rollback()
+                    NSLog("旧版演示数据清理失败，将在下次启动重试：%@", error.localizedDescription)
+                    return container
+                }
                 try? SnapshotService.backfill(context: context)
                 _ = try? RecurringEngine.applyDueRules(context: context)
                 try? SnapshotService.captureToday(context: context)

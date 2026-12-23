@@ -92,7 +92,7 @@ struct RecurringRulesView: View {
                 } label: {
                     Image(systemName: "plus")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(AccentTheme.orange.color)
+                        .foregroundStyle(AccentTheme.coral.color)
                 }
                 .accessibilityLabel("新建规则")
             }
@@ -124,7 +124,7 @@ struct RecurringRulesView: View {
             } label: {
                 HStack(spacing: 12) {
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(rule.category.tint)
+                        .fill(rule.category.palette.color)
                         .frame(width: 30, height: 30)
                         .overlay(
                             Image(systemName: rule.amount >= 0 ? "arrow.down.left" : "arrow.up.right")

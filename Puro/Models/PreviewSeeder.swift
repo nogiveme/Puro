@@ -18,16 +18,6 @@ enum PreviewSeeder {
     static let totalLiabilities: Double = 27_000
     static let investmentCost: Double = 225_400
 
-    /// 仅在库为空时注入演示数据，避免覆盖用户数据。
-    static func seedIfNeeded(in container: ModelContainer) throws {
-        let context = container.mainContext
-        var descriptor = FetchDescriptor<AssetAccount>()
-        descriptor.fetchLimit = 1
-        let existing = (try? context.fetchCount(descriptor)) ?? 0
-        guard existing == 0 else { return }
-        try seed(in: context)
-    }
-
     static func seed(in context: ModelContext) throws {
         let accounts = makeAccounts()
         for account in accounts {
@@ -305,5 +295,117 @@ enum PreviewSeeder {
         let amplitude = min(abs(olderValue - newerValue) * 0.08, 600)
         let noise = sin(Double(offset) * 0.83) * amplitude * damping
         return max(base + noise, 1)
+    }
+}
+
+/// 旧版没有演示标记。以同批写入的一年期历史和三个净值锚点识别，
+/// 不按账户名清库。删除锚点后再次启动不会重复迁移。
+@MainActor
+enum LegacyDemoCleanup {
+    static func run(in context: ModelContext) throws {
+        let anchors = try context.fetch(FetchDescriptor<DailySnapshot>(
+            predicate: #Predicate { $0.netWorth == 385800.0 && $0.totalLiabilities == 27000.0 }
+        ))
+        guard !anchors.isEmpty else { return }
+        let snapshots = try context.fetch(FetchDescriptor<DailySnapshot>())
+        for anchor in anchors {
+            func sameBatch(_ date: Date) -> Bool {
+                abs(date.timeIntervalSince(anchor.createdAt)) < 5
+            }
+            let batch = snapshots.filter { sameBatch($0.createdAt) }
+            let calendar = Calendar.current
+            guard batch.count >= 365,
+                  let start = calendar.date(byAdding: .day, value: 365, to: anchor.day),
+                  let quarter = calendar.date(byAdding: .day, value: 275, to: anchor.day),
+                  let yesterday = calendar.date(byAdding: .day, value: 364, to: anchor.day),
+                  batch.contains(where: { $0.netWorth == 394450 && $0.day == quarter }),
+                  batch.contains(where: { $0.netWorth == 427070 && $0.day == yesterday })
+            else { continue }
+
+            let accounts = try context.fetch(FetchDescriptor<AssetAccount>())
+            let records = try context.fetch(FetchDescriptor<BalanceRecord>())
+            let groups = try context.fetch(FetchDescriptor<AssetGroup>())
+            let brokers = try context.fetch(FetchDescriptor<InvestmentAccount>())
+            let rules = try context.fetch(FetchDescriptor<RecurringRule>())
+            let templates = PreviewSeeder.makeAccounts()
+            let demoRules = PreviewSeeder.makeRules()
+            let demoGroups = PreviewSeeder.makeGroups()
+            let demoBrokers = PreviewSeeder.makeInvestmentAccounts()
+            let demoRecords = PreviewSeeder.makeRecords(accounts: templates)
+
+            var removed = Set<UUID>()
+            for account in accounts where sameBatch(account.createdAt) {
+                guard let sample = templates.first(where: {
+                    $0.name == account.name && $0.categoryRaw == account.categoryRaw &&
+                    $0.sortOrder == account.sortOrder && $0.ticker == account.ticker &&
+                    $0.institution == account.institution && $0.shares == account.shares &&
+                    $0.symbolName == account.symbolName && $0.brandHex == account.brandHex &&
+                    $0.costBasis == account.costBasis && $0.subTypeRaw == account.subTypeRaw &&
+                    $0.investmentAccountName == account.investmentAccountName
+                }), account.note.isEmpty, account.groupName.isEmpty else { continue }
+
+                // 行情刷新和预置规则会改余额。保留有手动流水或转账的账户。
+                let history = records.filter { $0.accountID == account.id }
+                var expected = sample.balance
+                var hasUserRecord = false
+                for row in history {
+                    if row.date < start, demoRecords.contains(where: {
+                        $0.accountName == row.accountName && $0.note == row.note &&
+                        $0.delta == row.delta && $0.resultingBalance == row.resultingBalance &&
+                        $0.recordTypeRaw == row.recordTypeRaw
+                    }) { continue }
+                    if row.recordType == .recurring, demoRules.contains(where: {
+                        $0.accountName == account.name && $0.title == row.note && $0.amount == row.delta
+                    }) {
+                        expected += row.delta
+                    } else {
+                        hasUserRecord = true
+                    }
+                }
+                guard !hasUserRecord, account.category == .investment || account.balance == expected
+                else { continue }
+                removed.insert(account.id)
+                for row in history { context.delete(row) }
+                context.delete(account)
+            }
+
+            let kept = accounts.filter { !removed.contains($0.id) }
+            for group in groups where sameBatch(group.createdAt) {
+                if demoGroups.contains(where: {
+                    $0.name == group.name && $0.colorHex == group.colorHex && $0.sortOrder == group.sortOrder
+                }), !kept.contains(where: { $0.groupName == group.name }) {
+                    context.delete(group)
+                }
+            }
+            for broker in brokers where sameBatch(broker.createdAt) {
+                if demoBrokers.contains(where: {
+                    $0.name == broker.name && $0.sortOrder == broker.sortOrder
+                }), !kept.contains(where: { $0.investmentAccountName == broker.name }) {
+                    context.delete(broker)
+                }
+            }
+            for rule in rules where sameBatch(rule.createdAt) {
+                if demoRules.contains(where: {
+                    $0.title == rule.title && $0.amount == rule.amount && $0.accountName == rule.accountName &&
+                    $0.frequencyRaw == rule.frequencyRaw && $0.dayOfMonth == rule.dayOfMonth &&
+                    $0.categoryRaw == rule.categoryRaw && $0.note == rule.note
+                }) {
+                    context.delete(rule)
+                }
+            }
+            for snapshot in snapshots {
+                let values = snapshot.breakdown
+                let demoHistory = sameBatch(snapshot.createdAt) && snapshot.day >= anchor.day &&
+                    snapshot.day < start &&
+                    snapshot.totalLiabilities == PreviewSeeder.totalLiabilities
+                let demoBalance = snapshot.day >= start &&
+                    values[.fixed] == 110000 && values[.receivable] == 12400 &&
+                    snapshot.totalLiabilities == PreviewSeeder.totalLiabilities &&
+                    (kept.isEmpty || snapshot.netWorth == PreviewSeeder.netWorth)
+                if demoHistory || demoBalance { context.delete(snapshot) }
+            }
+            try context.save()
+            return
+        }
     }
 }

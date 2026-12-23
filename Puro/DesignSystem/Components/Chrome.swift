@@ -68,48 +68,30 @@ struct SectionCard<Content: View>: View {
 struct CategoryCard: View {
     let category: AssetCategory
     let amount: Double
-    let share: Double
     let hidden: Bool
 
     var body: some View {
         HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 2, style: .continuous)
                 .fill(category.tint)
-                .frame(width: 4)
-                .frame(maxHeight: .infinity)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(category.title)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Color.appPrimaryText)
-                Text(category.subtitle)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color.appSecondaryText)
-                    .lineLimit(1)
-            }
-
-            Spacer(minLength: 8)
-
-            VStack(alignment: .trailing, spacing: 5) {
-                HStack(spacing: 4) {
-                    if category.isLiability {
-                        Image(systemName: "minus.circle")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(Color.appTertiaryText)
-                    }
-                    AmountText(value: amount, size: 17, weight: .semibold, hidden: hidden)
+                .frame(width: 4, height: 22)
+            Text(category.title)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Color.appPrimaryText)
+                .fixedSize(horizontal: true, vertical: false)
+            Spacer(minLength: 0)
+            HStack(spacing: 4) {
+                if category.isLiability {
+                    Image(systemName: "minus.circle")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color.appSecondaryText)
                 }
-                ChangeChip(
-                    text: MoneyFormat.sharePercent(share),
-                    tint: category.tint,
-                    font: .system(size: 11, weight: .semibold)
-                )
+                AmountText(value: amount, size: 17, weight: .semibold, hidden: hidden)
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .appCardStyle(radius: 18)
+        .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+        .appCardStyle(radius: 16)
     }
 }
 
