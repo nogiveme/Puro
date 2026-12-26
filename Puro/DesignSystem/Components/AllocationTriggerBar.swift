@@ -24,6 +24,7 @@ struct AllocationDrawer: View {
             let offset = min(travel, max(0, (isExpanded ? 0 : travel) + translation))
             ZStack(alignment: .bottom) {
                 Color.black.opacity(0.24 * Double(1 - offset / travel))
+                    .ignoresSafeArea(.container, edges: .top)
                     .allowsHitTesting(isExpanded)
                     .onTapGesture { settle(false) }
                     .accessibilityHidden(true)

@@ -40,8 +40,18 @@ final class GraphiteScreenshotTests: XCTestCase {
                     window.isHidden = true
                     window.rootViewController = nil
                 }
-                // 等待 SwiftData 的首次查询和弹窗入场动画。
-                try await Task.sleep(for: .milliseconds(screen == .balance ? 900 : 350))
+                // 首次展示系统弹窗在较慢的模拟器上可能超过一秒。
+                if screen == .balance {
+                    for _ in 0..<80 {
+                        if let sheet = window.rootViewController?.presentedViewController,
+                           sheet.viewIfLoaded?.window != nil, !sheet.isBeingPresented,
+                           sheet.transitionCoordinator == nil {
+                            break
+                        }
+                        try await Task.sleep(for: .milliseconds(100))
+                    }
+                }
+                try await Task.sleep(for: .milliseconds(400))
                 window.layoutIfNeeded()
                 let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
                     window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)

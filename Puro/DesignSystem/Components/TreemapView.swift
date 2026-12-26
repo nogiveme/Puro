@@ -56,7 +56,8 @@ struct TreemapView: View {
             .foregroundStyle(block.entry.colors.onTile)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
-            .padding(10)
+            .padding(.horizontal, width < 80 ? 4 : 10)
+            .padding(.vertical, 10)
             .frame(width: width, height: height, alignment: .topLeading)
             .background(
                 block.entry.colors.tile,
