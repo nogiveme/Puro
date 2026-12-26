@@ -87,14 +87,16 @@ struct CategoryCard: View {
     let category: AssetCategory
     let amount: Double
     let hidden: Bool
+    var customTitle: String?
+    var paletteIndex: Int = 1
 
     var body: some View {
         HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 2, style: .continuous)
-                .fill(category.colors.stripe)
+                .fill(customTitle == nil ? category.colors.stripe : AssetColors.portfolio(at: paletteIndex).stripe)
                 .frame(width: 4, height: 22)
             ValueRow(
-                label: Text(category.title)
+                label: Text(customTitle ?? category.title)
                     .appFont(16, weight: .semibold)
                     .foregroundStyle(Color.appPrimaryText),
                 value: balance
@@ -121,8 +123,6 @@ struct CategoryCard: View {
 // MARK: - Settings rows
 
 struct SettingsRow<Trailing: View>: View {
-    @Environment(\.appAccent) private var accent
-    @Environment(\.appOnAccent) private var onAccent
     let symbol: String
     let title: String
     private let trailing: Trailing
@@ -136,12 +136,12 @@ struct SettingsRow<Trailing: View>: View {
     var body: some View {
         HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(accent)
-                .frame(width: 30, height: 30)
+                .fill(Color.appBackground)
+                .frame(width: 32, height: 32)
                 .overlay(
                     Image(systemName: symbol)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(onAccent)
+                        .font(.system(size: 17, weight: .regular))
+                        .foregroundStyle(Color.appPrimaryText)
                 )
 
             ValueRow(label: Text(title), value: trailing)

@@ -15,6 +15,10 @@ final class RecurringRule {
     var nextRunDate: Date = Date()
     var note: String = ""
     var accountName: String = ""
+    var accountID: UUID?
+    /// 旧名称匹配失败后不可重新猜测，避免同名新账户继承旧规则。
+    var needsAccountSelection: Bool = false
+    var reviewDueAt: Date?
     var createdAt: Date = Date()
 
     init(
@@ -26,7 +30,8 @@ final class RecurringRule {
         isEnabled: Bool = true,
         nextRunDate: Date = Date(),
         note: String = "",
-        accountName: String = ""
+        accountName: String = "",
+        accountID: UUID? = nil
     ) {
         self.id = UUID()
         self.title = title
@@ -38,6 +43,7 @@ final class RecurringRule {
         self.nextRunDate = nextRunDate
         self.note = note
         self.accountName = accountName
+        self.accountID = accountID
         self.createdAt = Date()
     }
 }

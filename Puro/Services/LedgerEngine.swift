@@ -9,7 +9,15 @@ struct CategoryShare: Identifiable, Sendable {
     /// 以总资产为分母（负债也按总资产计算，与设计稿一致）。
     let share: Double
 
-    var id: AssetCategory { category }
+    var customCategoryID: UUID?
+    var customTitle: String?
+    var customSymbol: String?
+    var paletteIndex: Int = 0
+
+    var id: String { customCategoryID.map(GroupScope.customKey) ?? category.rawValue }
+    var title: String { customTitle ?? category.title }
+    var colors: AssetColors { customCategoryID == nil ? category.colors : .portfolio(at: paletteIndex) }
+    var route: Route { customCategoryID.map(Route.customCategory) ?? .category(category) }
 }
 
 struct PortfolioSummary: Sendable {
@@ -20,14 +28,15 @@ struct PortfolioSummary: Sendable {
     var dayChangePercent: Double = 0
     var investmentProfitLoss: Double = 0
     var investmentCost: Double = 0
+    var unknownCostCount = 0
     var shares: [CategoryShare] = []
 
     func total(for category: AssetCategory) -> Double {
-        shares.first { $0.category == category }?.total ?? 0
+        shares.first { $0.id == category.rawValue }?.total ?? 0
     }
 
     func share(for category: AssetCategory) -> Double {
-        shares.first { $0.category == category }?.share ?? 0
+        shares.first { $0.id == category.rawValue }?.share ?? 0
     }
 }
 
@@ -37,12 +46,14 @@ enum LedgerError: LocalizedError, Equatable {
     case invalidAmount
     case sameAccount
     case insufficientFunds
+    case excessRepayment
 
     var errorDescription: String? {
         switch self {
         case .invalidAmount: "请输入大于 0 的金额"
         case .sameAccount: "转出与转入账户不能相同"
         case .insufficientFunds: "账户余额不足"
+        case .excessRepayment: "还款超过待还金额，请先核对欠款"
         }
     }
 }
@@ -53,36 +64,64 @@ enum LedgerError: LocalizedError, Equatable {
 @MainActor
 enum LedgerEngine {
 
-    static func totals(from accounts: [AssetAccount]) -> [AssetCategory: Double] {
-        var totals = Dictionary(uniqueKeysWithValues: AssetCategory.allCases.map { ($0, 0.0) })
+    static func categoryBalances(from accounts: [AssetAccount]) -> [String: Double] {
+        var values = Dictionary(uniqueKeysWithValues: AssetCategory.allCases.map { ($0.rawValue, 0.0) })
         for account in accounts where !account.isArchived {
-            totals[account.category, default: 0] += account.balance
+            values[account.categoryKey, default: 0] += account.balance
         }
-        return totals
+        return values
     }
 
-    static func summary(accounts: [AssetAccount], snapshots: [DailySnapshot]) -> PortfolioSummary {
-        let totals = totals(from: accounts)
-        let assets = AssetCategory.allCases
-            .filter { !$0.isLiability }
-            .reduce(0.0) { $0 + (totals[$1] ?? 0) }
-        let liabilities = totals[.liability] ?? 0
+    static func totals(from accounts: [AssetAccount]) -> [AssetCategory: Double] {
+        let balances = categoryBalances(from: accounts)
+        return Dictionary(uniqueKeysWithValues: AssetCategory.allCases.map { ($0, balances[$0.rawValue] ?? 0) })
+    }
+
+    static func summary(
+        accounts: [AssetAccount], snapshots: [DailySnapshot], customCategories: [CustomAssetCategory] = []
+    ) -> PortfolioSummary {
+        let totals = categoryBalances(from: accounts)
+        let assets = totals.reduce(0.0) { $1.key == AssetCategory.liability.rawValue ? $0 : $0 + $1.value }
+        let liabilities = totals[AssetCategory.liability.rawValue] ?? 0
 
         var summary = PortfolioSummary()
         summary.totalAssets = assets
         summary.totalLiabilities = liabilities
         summary.netWorth = assets - liabilities
-        summary.shares = AssetCategory.allCases.map { category in
-            let total = totals[category] ?? 0
-            return CategoryShare(
-                category: category,
-                total: total,
-                share: assets > 0 ? total / assets : 0
-            )
+        func share(_ category: AssetCategory, custom: UUID? = nil) -> CategoryShare {
+            let key = custom.map(GroupScope.customKey) ?? category.rawValue
+            let total = totals[key] ?? 0
+            return CategoryShare(category: category, total: total, share: assets > 0 ? total / assets : 0,
+                                 customCategoryID: custom)
         }
+        summary.shares = AssetCategory.allCases.filter { !$0.isLiability }.map { share($0) }
+        let ordered = customCategories.sorted {
+            $0.sortOrder == $1.sortOrder ? $0.id.uuidString < $1.id.uuidString : $0.sortOrder < $1.sortOrder
+        }
+        var seen = Set<UUID>()
+        func appendCustom(id: UUID, name: String, symbol: String) {
+            guard seen.insert(id).inserted else { return }
+            var row = share(.fixed, custom: id)
+            row.customTitle = name
+            row.customSymbol = symbol
+            row.paletteIndex = seen.count % AssetCategory.allCases.count
+            summary.shares.append(row)
+        }
+        for category in ordered where !category.isArchived {
+            appendCustom(id: category.id, name: category.name, symbol: category.symbolName)
+        }
+        // iCloud 可能先同步明细，再同步分类定义。保留原键和金额，不挤入固定资产。
+        for account in accounts where !account.isArchived && account.category == .fixed {
+            if let id = account.customCategoryID {
+                appendCustom(id: id, name: "待同步分类", symbol: "icloud")
+            }
+        }
+        summary.shares.append(share(.liability))
         let investments = accounts.filter { !$0.isArchived && $0.category == .investment }
-        summary.investmentCost = investments.reduce(0) { $0 + $1.costBasis }
-        summary.investmentProfitLoss = investments.reduce(0) { $0 + $1.profitLoss }
+        let known = investments.filter(\.hasKnownCost)
+        summary.unknownCostCount = investments.count - known.count
+        summary.investmentCost = known.reduce(0) { $0 + $1.costBasis }
+        summary.investmentProfitLoss = known.reduce(0) { $0 + $1.profitLoss }
 
         let sorted = snapshots.sorted { $0.day < $1.day }
         if let latest = sorted.last,
@@ -106,8 +145,14 @@ enum LedgerEngine {
         date: Date = Date()
     ) throws {
         let delta = newBalance - account.balance
-        guard abs(delta) > 0.004 else { return }
-        guard newBalance >= 0 else { throw LedgerError.invalidAmount }
+        guard newBalance.isFinite, newBalance >= 0 else { throw LedgerError.invalidAmount }
+        if abs(delta) <= 0.004 {
+            // 用户主动核对绝对余额时，即使差额为零也标记已校准，避免撤销旧单时误加钱。
+            let linked = try context.fetch(FetchDescriptor<CapturePosting>()).contains {
+                $0.accountID == account.id && $0.reversedAt == nil && $0.appliedCents != 0
+            }
+            guard linked, delta == 0 else { return }
+        }
 
         account.balance = newBalance
         account.updatedAt = date
@@ -135,6 +180,9 @@ enum LedgerEngine {
     ) throws {
         guard amount > 0.004 else { throw LedgerError.invalidAmount }
         guard from.id != to.id else { throw LedgerError.sameAccount }
+        guard !to.category.isLiability || amount <= to.balance + 0.004 else {
+            throw LedgerError.excessRepayment
+        }
         if !from.category.isLiability && from.balance + 0.004 < amount {
             throw LedgerError.insufficientFunds
         }
@@ -247,6 +295,9 @@ enum LedgerEngine {
             throw LedgerError.invalidAmount
         }
 
+        if account.institution != institution {
+            try endBindings(for: account, at: date, context: context)
+        }
         account.name = name
         account.institution = institution
         account.ticker = ticker
@@ -283,10 +334,21 @@ enum LedgerEngine {
         context: ModelContext,
         date: Date = Date()
     ) throws {
+        try endBindings(for: account, at: date, context: context)
+        for rule in try context.fetch(FetchDescriptor<RecurringRule>()) where rule.accountID == account.id {
+            rule.isEnabled = false
+        }
         account.isArchived = true
         account.updatedAt = date
         try context.save()
         try SnapshotService.capture(day: date, context: context)
+    }
+
+    private static func endBindings(for account: AssetAccount, at date: Date, context: ModelContext) throws {
+        for binding in try context.fetch(FetchDescriptor<CaptureBinding>())
+        where binding.accountID == account.id && binding.endedAt == nil {
+            binding.endedAt = date
+        }
     }
 
     static func unarchive(
@@ -311,10 +373,14 @@ enum LedgerEngine {
     ) throws {
         var balanceChanged = false
         for account in accounts {
-            guard account.category == .investment,
-                  let quote = quotes[account.ticker]
+            guard !account.isArchived, account.category == .investment,
+                  let quote = quotes[account.quoteKey] ?? quotes[account.ticker],
+                  quote.price.isFinite, quote.price > 0,
+                  quote.updatedAt >= (account.quoteFetchedAt ?? .distantPast),
+                  quote.updatedAt >= (account.holdingCheckedAt ?? .distantPast)
             else { continue }
 
+            account.quoteFetchedAt = quote.updatedAt
             account.dayChangePercent = quote.changePercent
             account.updatedAt = date
 

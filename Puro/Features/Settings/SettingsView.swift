@@ -3,16 +3,16 @@ import SwiftData
 import UniformTypeIdentifiers
 import UIKit
 
-/// 屏 7：设置中心（外观、涨跌颜色、分组、自动记账、隐私、数据）。
+/// 外观、记账、隐私和数据交换。
 struct SettingsView: View {
     @Environment(AppRouter.self) private var router
     @Environment(\.modelContext) private var context
     @Environment(\.appAccent) private var accent
     @Environment(PrivacyManager.self) private var privacyManager
     @Environment(ExchangeRateStore.self) private var exchangeRates
-    @Query(sort: \AssetGroup.sortOrder) private var groups: [AssetGroup]
-    @Query(sort: \RecurringRule.title) private var rules: [RecurringRule]
-    @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
+    @State private var csvPreview: CSVImportPreview?
+    @State private var importResult: String?
+    @State private var showDataActions = false
 
     @AppStorage(SettingsKey.appearanceMode) private var appearance: AppearanceMode = .system
     @AppStorage(SettingsKey.fontSize) private var fontSize: AppFontSize = .system
@@ -37,38 +37,21 @@ struct SettingsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("设置")
-                    .font(.largeTitle.bold())
-                    .foregroundStyle(Color.appPrimaryText)
-                    .padding(.top, 4)
-
-                VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 23) {
+                section("外观") {
                     appearanceCard
-                    if currency != .cny {
-                        currencyDetails
-                    }
+                    if currency != .cny { currencyDetails }
                 }
-                groupingCard
-                privacyCard
-                dataCard
-                analysisCard
-
-                VStack(spacing: 4) {
-                    Text("Puro v1.0")
-                    Text("Phase 5 · 隐私锁与 iCloud 同步")
-                }
-                .font(.caption)
-                .foregroundStyle(Color.appTertiaryText)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 12)
+                section("记账与隐私") { accountingCard }
+                section("数据") { dataCard }
             }
+            .padding(.top, 14)
             .padding(.horizontal, Theme.Spacing.screen)
             .padding(.bottom, 32)
         }
         .scrollIndicators(.hidden)
         .appScreenBackground()
-        .navigationTitle("")
+        .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Color.appBackground, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
@@ -85,6 +68,20 @@ struct SettingsView: View {
         }
         .sheet(item: $exportedFile) { file in
             ShareSheet(items: [file.url])
+        }
+        .confirmationDialog("导入与导出", isPresented: $showDataActions) {
+            Button("从 CSV 导入") { isImporting = true }
+            Button("导出 CSV") { exportCSV() }
+        } message: {
+            Text("导出账户明细、估值和分类定义，不包含流水、卡片照片或识别记录。")
+        }
+        .sheet(item: $csvPreview, onDismiss: {
+            if let importResult {
+                presentAlert(importResult)
+                self.importResult = nil
+            }
+        }) { preview in
+            CSVReviewView(preview: preview) { importResult = $0 }
         }
         .fileImporter(
             isPresented: $isImporting,
@@ -115,6 +112,13 @@ struct SettingsView: View {
     }
 
     // MARK: Cards
+
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(title).font(.footnote).foregroundStyle(Color.appSecondaryText).padding(.leading, 5)
+            content()
+        }
+    }
 
     private var themePicker: some View {
         NavigationStack {
@@ -157,7 +161,7 @@ struct SettingsView: View {
             Button {
                 showThemes = true
             } label: {
-                SettingsRow(symbol: "paintbrush.fill", title: "外观与主题") {
+                SettingsRow(symbol: "paintbrush", title: "外观与主题") {
                     SettingsDisclosure(value: accentTheme.title)
                 }
             }
@@ -172,24 +176,21 @@ struct SettingsView: View {
                     }
                 }
             } label: {
-                SettingsRow(symbol: "circle.lefthalf.filled", title: "显示模式") {
+                SettingsRow(symbol: "sun.max", title: "显示模式") {
                     SettingsDisclosure(value: appearance.title)
                 }
             }
 
             SettingsDivider()
 
-            Menu {
-                Picker("字体大小", selection: $fontSize) {
-                    ForEach(AppFontSize.allCases, id: \.self) { size in
-                        Text(size.title).tag(size)
-                    }
-                }
+            NavigationLink {
+                FontSelectionView(fontSize: $fontSize)
             } label: {
                 SettingsRow(symbol: "textformat.size", title: "字体大小") {
                     SettingsDisclosure(value: fontSize.title)
                 }
             }
+            .buttonStyle(.plain)
 
             SettingsDivider()
 
@@ -199,26 +200,21 @@ struct SettingsView: View {
                     Text("红涨绿跌").tag(true)
                 }
             } label: {
-                SettingsRow(symbol: "arrow.up.arrow.down", title: "涨跌颜色") {
+                SettingsRow(symbol: "chart.line.uptrend.xyaxis", title: "涨跌颜色") {
                     SettingsDisclosure(value: redUpGreenDown ? "红涨绿跌" : "绿涨红跌")
                 }
             }
 
             SettingsDivider()
 
-            Menu {
-                Picker("主币种", selection: $currency) {
-                    ForEach(AppCurrency.allCases) { item in
-                        Text(verbatim: item.standaloneSymbol)
-                            .accessibilityLabel(Text(item.title))
-                            .tag(item)
-                    }
-                }
+            NavigationLink {
+                CurrencySelectionView(currency: $currency)
             } label: {
-                SettingsRow(symbol: "banknote.fill", title: "主币种") {
-                    SettingsDisclosure(value: currency.standaloneSymbol)
+                SettingsRow(symbol: "yensign.circle", title: "主币种") {
+                    SettingsDisclosure(value: currency.settingsLabel)
                 }
             }
+            .buttonStyle(.plain)
             .accessibilityLabel("主币种")
             .accessibilityValue(Text(currency.title))
         }
@@ -256,114 +252,67 @@ struct SettingsView: View {
         .padding(.horizontal, 4)
     }
 
-    private var groupingCard: some View {
+    private var accountingCard: some View {
         SettingsCard {
-            Button {
-                router.push(.groups)
-            } label: {
-                SettingsRow(symbol: "square.grid.2x2.fill", title: "自定义分组") {
-                    SettingsDisclosure(value: "\(groups.count) 组")
-                }
+            Button { router.push(.capture) } label: {
+                SettingsRow(symbol: "viewfinder", title: "智能识别与记账") { SettingsDisclosure() }
             }
-            .buttonStyle(.plain)
-
             SettingsDivider()
-
-            Button {
-                router.push(.recurringRules)
+            Button { router.push(.recurringRules) } label: {
+                SettingsRow(symbol: "calendar", title: "自动记账与提醒") { SettingsDisclosure() }
+            }
+            SettingsDivider()
+            NavigationLink {
+                Form {
+                    Section {
+                        Toggle("隐私锁与后台遮罩", isOn: $privacyLockEnabled)
+                    } footer: {
+                        Text(privacyManager.biometricsAvailable
+                             ? "退到后台后自动锁定，用面容或指纹解锁。"
+                             : "当前设备未启用生物识别，无法使用隐私锁。")
+                    }
+                }
+                .navigationTitle("隐私")
             } label: {
-                SettingsRow(symbol: "calendar.badge.clock", title: "自动记账与提醒") {
-                    SettingsDisclosure(value: "\(rules.count) 条规则")
-                }
+                SettingsRow(symbol: "lock", title: "隐私锁与后台遮罩") { SettingsDisclosure() }
             }
-            .buttonStyle(.plain)
         }
-    }
-
-    private var privacyCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            SettingsCard {
-                SettingsRow(symbol: "faceid", title: "Face ID 与隐私模糊") {
-                    Toggle("隐私锁", isOn: $privacyLockEnabled)
-                        .labelsHidden()
-                        .tint(accent)
-                }
-            }
-            Text(
-                privacyManager.biometricsAvailable
-                    ? "Face ID 已可用：退到后台会自动模糊并锁定"
-                    : "Face ID 未启用：需在 Mac 的 Xcode 中添加 NSFaceIDUsageDescription"
-            )
-            .font(.caption)
-            .foregroundStyle(Color.appTertiaryText)
-            .padding(.leading, 4)
-        }
+        .buttonStyle(.plain)
     }
 
     private var dataCard: some View {
         SettingsCard {
-            Button {
-                exportCSV()
-            } label: {
-                SettingsRow(symbol: "square.and.arrow.up.fill", title: "CSV 数据导出") {
-                    SettingsDisclosure(value: "\(accounts.count) 个账户")
-                }
+            Button { showDataActions = true } label: {
+                SettingsRow(symbol: "arrow.left.arrow.right", title: "导入与导出") { SettingsDisclosure() }
             }
-            .buttonStyle(.plain)
-
             SettingsDivider()
-
-            Button {
-                isImporting = true
-            } label: {
-                SettingsRow(symbol: "square.and.arrow.down.fill", title: "CSV 数据导入") {
-                    SettingsDisclosure()
+            NavigationLink {
+                Form {
+                    Section("iCloud") {
+                        LabeledContent("共享容器", value: sharedStoreConfigured ? "已配置" : "未配置")
+                        if ModelContainerFactory.sharedStoreUnavailable {
+                            Text("共享账本暂不可用，重启后再检查。")
+                        }
+                    }
+                    Section("CSV") {
+                        Text("CSV 用于交换当前明细与分类，不含历史流水，无法恢复完整账本。")
+                    }
                 }
-            }
-            .buttonStyle(.plain)
-
-            SettingsDivider()
-
-            SettingsRow(symbol: "icloud.fill", title: "iCloud 同步与备份") {
-                Text(sharedStoreConfigured ? "已配置" : "需配置")
-                    .foregroundStyle(
-                        sharedStoreConfigured ? Color.appPositive : Color.appTertiaryText
-                    )
+                .navigationTitle("同步与备份")
+            } label: {
+                SettingsRow(symbol: "square.3.layers.3d", title: "同步与备份") { SettingsDisclosure() }
             }
         }
-    }
-
-    private var analysisCard: some View {
-        SettingsCard {
-            Button {
-                router.push(.trend)
-            } label: {
-                SettingsRow(symbol: "chart.line.uptrend.xyaxis", title: "净资产走势") {
-                    SettingsDisclosure()
-                }
-            }
-            .buttonStyle(.plain)
-
-            SettingsDivider()
-
-            Button {
-                router.push(.allocation)
-            } label: {
-                SettingsRow(symbol: "chart.pie.fill", title: "资产分配") {
-                    SettingsDisclosure()
-                }
-            }
-            .buttonStyle(.plain)
-        }
+        .buttonStyle(.plain)
     }
 
     // MARK: CSV
 
     private func exportCSV() {
-        let csv = CSVService.export(accounts: accounts)
         let name = "Puro-\(Self.fileStamp()).csv"
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
         do {
+            let csv = try CSVService.export(context: context)
             try Data(csv.utf8).write(to: url, options: .atomic)
             exportedFile = ExportedCSV(url: url)
         } catch {
@@ -384,8 +333,7 @@ struct SettingsView: View {
                 presentAlert("CSV 文件需要 UTF-8 编码")
                 return
             }
-            let count = try CSVService.importAccounts(from: text, context: context)
-            presentAlert(count > 0 ? "已导入 \(count) 个账户" : "没有可导入的账户")
+            csvPreview = try CSVService.preview(text: text, context: context)
         } catch {
             presentAlert("导入失败：\(error.localizedDescription)")
         }

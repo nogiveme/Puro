@@ -23,7 +23,7 @@ struct RecurringRuleEditorView: View {
     @State private var category: AssetCategory
     @State private var frequency: RecurringFrequency
     @State private var dayOfMonth: Int
-    @State private var accountName: String
+    @State private var accountID: UUID?
     @State private var isEnabled: Bool
     @State private var errorMessage: String?
 
@@ -37,7 +37,7 @@ struct RecurringRuleEditorView: View {
         _category = State(initialValue: rule?.category ?? .liquid)
         _frequency = State(initialValue: rule?.frequency ?? .monthly)
         _dayOfMonth = State(initialValue: rule?.dayOfMonth ?? 1)
-        _accountName = State(initialValue: rule?.accountName ?? "")
+        _accountID = State(initialValue: rule?.accountID)
         _isEnabled = State(initialValue: rule?.isEnabled ?? true)
     }
 
@@ -76,6 +76,12 @@ struct RecurringRuleEditorView: View {
             }
         }
         .tint(accent)
+        .onAppear {
+            if let rule, rule.accountID == nil, accountID == nil {
+                accountID = RecurringEngine.targetAccount(for: rule, in: accounts)?.id
+            }
+        }
+        .onChange(of: category) { _, _ in accountID = nil }
     }
 
     // MARK: Cards
@@ -117,7 +123,7 @@ struct RecurringRuleEditorView: View {
                     .appFont(11)
                     .foregroundStyle(Color.appSecondaryText)
                 Picker("分类", selection: $category) {
-                    ForEach(AssetCategory.allCases.filter { !$0.isLiability }) { item in
+                    ForEach(AssetCategory.allCases.filter { !$0.isLiability && $0 != .receivable }) { item in
                         Text(item.title).tag(item)
                     }
                 }
@@ -131,13 +137,12 @@ struct RecurringRuleEditorView: View {
                     .appFont(11)
                     .foregroundStyle(Color.appSecondaryText)
                 Menu {
-                    Button("按分类自动选择") { accountName = "" }
                     ForEach(activeAccounts) { account in
-                        Button(account.name) { accountName = account.name }
+                        Button(displayName(account)) { accountID = account.id }
                     }
                 } label: {
                     HStack {
-                        Text(accountName.isEmpty ? "按分类自动选择" : accountName)
+                        Text(selectedAccount.map { displayName($0) } ?? "请选择关联账户")
                             .appFont(15)
                             .foregroundStyle(Color.appPrimaryText)
                         Spacer()
@@ -145,6 +150,16 @@ struct RecurringRuleEditorView: View {
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(Color.appTertiaryText)
                     }
+                }
+                .disabled(activeAccounts.isEmpty)
+                if activeAccounts.isEmpty {
+                    Text("此分类暂无可用账户，请先添加账户或更换分类。")
+                        .appFont(12)
+                        .foregroundStyle(Color.appSecondaryText)
+                } else if let rule, rule.accountID != accountID || rule.needsAccountSelection {
+                    Text("更换关联账户后从下一个周期执行，之前的到期项目需手动核对。")
+                        .appFont(12)
+                        .foregroundStyle(Color.appSecondaryText)
                 }
             }
         }
@@ -199,7 +214,21 @@ struct RecurringRuleEditorView: View {
     // MARK: Helpers
 
     private var activeAccounts: [AssetAccount] {
-        accounts.filter { !$0.isArchived }
+        accounts.filter { !$0.isArchived && $0.customCategoryID == nil && category != .receivable && $0.categoryRaw == category.rawValue }
+    }
+
+    private var selectedAccount: AssetAccount? {
+        guard let accountID else { return nil }
+        let found = activeAccounts.filter { $0.id == accountID }
+        return found.count == 1 ? found.first : nil
+    }
+
+    private func displayName(_ account: AssetAccount) -> String {
+        guard activeAccounts.contains(where: { $0.name == account.name && $0.id != account.id }) else {
+            return account.name
+        }
+        let suffix = String(account.id.uuidString.prefix(4))
+        return "\(account.name) · \(account.displaySubtitle) · \(suffix)"
     }
 
     private func labeledField(
@@ -233,19 +262,31 @@ struct RecurringRuleEditorView: View {
             errorMessage = "请输入规则名称"
             return
         }
-        guard let value = parsedAmount, value > 0 else {
+        guard let value = parsedAmount, value.isFinite, value > 0 else {
             errorMessage = "请输入大于 0 的金额"
+            return
+        }
+        guard let account = selectedAccount, !account.category.isLiability else {
+            errorMessage = "请选择此分类中的有效账户"
             return
         }
         let amount = isIncome ? value : -value
 
         if let rule {
+            if rule.accountID != account.id || rule.needsAccountSelection ||
+                rule.frequency != frequency || rule.dayOfMonth != dayOfMonth {
+                rule.nextRunDate = nextRunDate()
+                rule.reviewDueAt = nil
+            }
+            if rule.amount != amount { rule.reviewDueAt = nil }
             rule.title = trimmedTitle
             rule.amount = amount
             rule.categoryRaw = category.rawValue
             rule.frequencyRaw = frequency.rawValue
             rule.dayOfMonth = dayOfMonth
-            rule.accountName = accountName
+            rule.accountName = account.name
+            rule.accountID = account.id
+            rule.needsAccountSelection = false
             rule.isEnabled = isEnabled
         } else {
             let created = RecurringRule(
@@ -256,12 +297,18 @@ struct RecurringRuleEditorView: View {
                 dayOfMonth: dayOfMonth,
                 isEnabled: isEnabled,
                 nextRunDate: nextRunDate(),
-                accountName: accountName
+                accountName: account.name,
+                accountID: account.id
             )
             context.insert(created)
         }
-        try? context.save()
-        dismiss()
+        do {
+            try context.save()
+            dismiss()
+        } catch {
+            context.rollback()
+            errorMessage = "保存失败，请重试。"
+        }
     }
 
     private func nextRunDate() -> Date {

@@ -148,4 +148,111 @@ final class RecurringEngineTests: XCTestCase {
         XCTAssertEqual(snapshots.count, 1)
         XCTAssertEqual(try XCTUnwrap(snapshots.first).netWorth, account.balance, accuracy: 0.5)
     }
+
+    func testLegacyBindingSurvivesRenameAndRejectsArchivedReplacement() throws {
+        let context = try makeContext()
+        let day = Date()
+        let card = AssetAccount(name: "工资卡", category: .liquid, balance: 100)
+        let rule = RecurringRule(
+            title: "订阅", amount: -5, frequency: .daily, nextRunDate: day, accountName: card.name
+        )
+        context.insert(card)
+        context.insert(rule)
+        try context.save()
+        XCTAssertEqual(try RecurringEngine.applyDueRules(context: context, now: day), 1)
+        XCTAssertEqual(rule.accountID, card.id)
+
+        let other = AssetAccount(name: card.name, category: .liquid, balance: 100)
+        context.insert(other)
+        card.name = "常用卡"
+        try context.save()
+        XCTAssertEqual(try RecurringEngine.applyDueRules(context: context, now: rule.nextRunDate), 1)
+        XCTAssertEqual(card.balance, 90)
+        XCTAssertEqual(rule.accountName, "常用卡")
+
+        card.isArchived = true
+        other.name = "常用卡"
+        try context.save()
+        XCTAssertEqual(try RecurringEngine.applyDueRules(context: context, now: rule.nextRunDate), 0)
+        XCTAssertFalse(rule.isEnabled)
+        XCTAssertEqual(other.balance, 100)
+    }
+
+    func testAmbiguousUnnamedOrWrongCategoryRulesNeverFallBack() throws {
+        let context = try makeContext()
+        let now = Date()
+        let first = AssetAccount(name: "同名", category: .liquid, balance: 100)
+        let second = AssetAccount(name: "同名", category: .liquid, balance: 100)
+        let wrong = AssetAccount(name: "错类", category: .liability, balance: 100)
+        for account in [first, second, wrong] { context.insert(account) }
+        let rules = ["同名", "错类", "", "未找到"].map {
+            RecurringRule(title: "待关联", amount: -1, nextRunDate: now, accountName: $0)
+        }
+        for rule in rules { context.insert(rule) }
+        try context.save()
+        XCTAssertEqual(try RecurringEngine.applyDueRules(context: context, now: now), 0)
+        XCTAssertTrue(rules.allSatisfy { $0.accountID == nil && $0.needsAccountSelection && !$0.isEnabled })
+        second.name = "未找到"
+        try context.save()
+        XCTAssertEqual(try RecurringEngine.applyDueRules(context: context, now: now), 0)
+        XCTAssertTrue(rules.allSatisfy { $0.accountID == nil })
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<BalanceRecord>()), 0)
+    }
+
+    func testCapturedPaymentRequiresDecisionOnlyForSameDayAccountAndAmount() throws {
+        let context = try makeContext()
+        let now = Date()
+        let card = AssetAccount(name: "已扣卡", category: .liquid, balance: 982)
+        let other = AssetAccount(name: "其他卡", category: .liquid, balance: 100)
+        let saved = CaptureEntry(id: UUID(), at: now)
+        saved.amountCents = 1800
+        saved.sourceID = card.id
+        let rule = RecurringRule(title: "订阅", amount: -18, nextRunDate: now, accountID: card.id)
+        let otherRule = RecurringRule(title: "另一个订阅", amount: -18, nextRunDate: now, accountID: other.id)
+        context.insert(card)
+        context.insert(other)
+        context.insert(saved)
+        context.insert(rule)
+        context.insert(otherRule)
+        try context.save()
+        XCTAssertEqual(try RecurringEngine.applyDueRules(context: context, now: now), 1)
+        XCTAssertEqual(other.balance, 82)
+        XCTAssertEqual(card.balance, 982)
+        XCTAssertEqual(rule.nextRunDate, now)
+        XCTAssertEqual(rule.reviewDueAt, now)
+        XCTAssertEqual(try RecurringEngine.applyDueRules(context: context, now: now), 0)
+        try RecurringEngine.resolve(rule: rule, dueAt: now, choice: .skip, context: context, now: now)
+        XCTAssertNil(rule.reviewDueAt)
+        XCTAssertGreaterThan(rule.nextRunDate, now)
+        XCTAssertEqual(card.balance, 982)
+        XCTAssertThrowsError(try RecurringEngine.resolve(
+            rule: rule, dueAt: now, choice: .recordSeparately, context: context, now: now
+        ))
+    }
+
+    func testDistinctPaymentCanBeRecordedAfterReviewAndVoidedPaymentDoesNotBlock() throws {
+        let context = try makeContext()
+        let now = Date()
+        let card = AssetAccount(name: "储蓄卡", category: .liquid, balance: 82)
+        let saved = CaptureEntry(id: UUID(), at: now)
+        saved.amountCents = 1800
+        saved.sourceID = card.id
+        let rule = RecurringRule(title: "付款", amount: -18, frequency: .daily, nextRunDate: now, accountID: card.id)
+        context.insert(card)
+        context.insert(saved)
+        context.insert(rule)
+        try context.save()
+        XCTAssertEqual(try RecurringEngine.applyDueRules(context: context, now: now), 0)
+        try RecurringEngine.resolve(rule: rule, dueAt: now, choice: .recordSeparately, context: context, now: now)
+        XCTAssertEqual(card.balance, 64)
+        XCTAssertEqual(try RecurringEngine.applyDueRules(context: context, now: now), 0)
+        let voided = CaptureEntry(id: UUID(), at: rule.nextRunDate)
+        voided.sourceID = card.id
+        voided.amountCents = 1800
+        voided.voidedAt = rule.nextRunDate
+        context.insert(voided)
+        try context.save()
+        XCTAssertEqual(try RecurringEngine.applyDueRules(context: context, now: rule.nextRunDate), 1)
+        XCTAssertEqual(card.balance, 46)
+    }
 }

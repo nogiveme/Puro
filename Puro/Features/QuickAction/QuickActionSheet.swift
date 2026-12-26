@@ -9,6 +9,7 @@ struct QuickActionSheet: View {
     @Environment(\.appAccent) private var accent
     @Environment(\.appOnAccent) private var onAccent
     @Environment(\.displayCurrency) private var money
+    @AppStorage(SettingsKey.amountsHidden) private var hidden = false
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
 
     @State private var mode: QuickActionMode
@@ -24,7 +25,7 @@ struct QuickActionSheet: View {
     }
 
     private var activeAccounts: [AssetAccount] {
-        accounts.filter { !$0.isArchived }
+        accounts.filter(\.isSettlementCash)
     }
 
     private var selectedAccount: AssetAccount? {
@@ -50,6 +51,11 @@ struct QuickActionSheet: View {
 
             ScrollView {
                 VStack(spacing: 14) {
+                    if activeAccounts.isEmpty || (mode == .transfer && activeAccounts.count < 2) {
+                        Text(mode == .transfer ? "转账需要两笔可用的流动资金。" : "请先新增流动资金。")
+                            .appFont(14)
+                            .foregroundStyle(Color.appSecondaryText)
+                    }
                     if mode == .updateBalance {
                         accountMenu
                     } else {
@@ -91,7 +97,7 @@ struct QuickActionSheet: View {
                 Button {
                     accountID = account.id
                 } label: {
-                    Text("\(account.name)  \(money.formatted(account.balance))")
+                    Text(hidden ? account.name : "\(account.name)  \(money.formatted(account.balance))")
                 }
             }
         } label: {
@@ -117,7 +123,7 @@ struct QuickActionSheet: View {
 
                 Spacer(minLength: 8)
 
-                if let account = selectedAccount {
+                if let account = selectedAccount, !hidden {
                     Text(money.formatted(account.balance))
                         .appNumber(15, weight: .semibold)
                         .foregroundStyle(Color.appPrimaryText)
@@ -142,7 +148,7 @@ struct QuickActionSheet: View {
                 Button {
                     selection.wrappedValue = item.id
                 } label: {
-                    Text("\(item.name)  \(money.formatted(item.balance))")
+                    Text(hidden ? item.name : "\(item.name)  \(money.formatted(item.balance))")
                 }
             }
         } label: {
@@ -159,7 +165,7 @@ struct QuickActionSheet: View {
 
                 Spacer(minLength: 8)
 
-                if let account {
+                if let account, !hidden {
                     Text(money.formatted(account.balance))
                         .appNumber(14, weight: .semibold)
                         .foregroundStyle(Color.appSecondaryText)
@@ -214,7 +220,7 @@ struct QuickActionSheet: View {
 
     @ViewBuilder
     private var changeSummary: some View {
-        if mode == .updateBalance, let account = selectedAccount, amount > 0 {
+        if mode == .updateBalance, let account = selectedAccount, !hidden, !amountText.isEmpty {
             let delta = amount - account.balance
             ChangeChip(
                 text: "较上次 \(money.formatted(delta, signed: true))",
@@ -255,8 +261,8 @@ struct QuickActionSheet: View {
                     errorMessage = "请选择账户"
                     return
                 }
-                guard amount > 0 else {
-                    errorMessage = "请输入大于 0 的金额"
+                guard let amount = Double(amountText), amount >= 0, amount.isFinite else {
+                    errorMessage = "请填写有效的金额"
                     return
                 }
                 try LedgerEngine.updateBalance(
@@ -289,16 +295,15 @@ struct QuickActionSheet: View {
     }
 
     private func setupDefaults() {
-        let liquid = activeAccounts.filter { $0.category == .liquid }
+        let liquid = activeAccounts
         if accountID == nil {
-            accountID = (liquid.first ?? activeAccounts.first)?.id
+            accountID = liquid.first?.id
         }
         if fromID == nil {
-            fromID = liquid.first?.id ?? activeAccounts.first?.id
+            fromID = liquid.first?.id
         }
         if toID == nil {
-            toID = liquid.dropFirst().first?.id
-                ?? activeAccounts.first(where: { $0.id != fromID })?.id
+            toID = liquid.first(where: { $0.id != fromID })?.id
         }
     }
 }

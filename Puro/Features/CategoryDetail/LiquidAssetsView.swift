@@ -1,70 +1,70 @@
 import SwiftUI
 import SwiftData
-import Foundation
 
-/// 屏 3：流动资金明细。
 struct LiquidAssetsView: View {
     @Environment(AppRouter.self) private var router
     @Environment(\.appAccent) private var accent
     @Environment(\.appOnAccent) private var onAccent
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
     @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
 
+    @State private var section = WalletSection.debit
     @State private var isSearching = false
     @State private var searchText = ""
+    @State private var preferList = false
+    @State private var managing = false
     @State private var editorTarget: AccountEditorTarget?
+    @State private var details: AssetAccount?
+    @State private var scanner: CardScannerMode?
+    @State private var pending: CardSelection?
+    @State private var addingWithoutArt = false
+    @State private var choosingExisting = false
 
-    private var liquidAccounts: [AssetAccount] {
-        accounts.filter { !$0.isArchived && $0.category == .liquid }
-    }
+    private var search: String { searchText.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private var filteredAccounts: [AssetAccount] {
-        guard !searchText.isEmpty else { return liquidAccounts }
-        return liquidAccounts.filter {
-            $0.name.localizedCaseInsensitiveContains(searchText)
-                || $0.institution.localizedCaseInsensitiveContains(searchText)
+        accounts.filter { account in
+            section.contains(account) && (search.isEmpty ||
+                account.name.localizedCaseInsensitiveContains(search) ||
+                CardAccountRules.issuer(of: account).localizedCaseInsensitiveContains(search) ||
+                account.groupName.localizedCaseInsensitiveContains(search))
         }
     }
 
     private var total: Double {
-        liquidAccounts.reduce(0) { $0 + $1.balance }
+        accounts.reduce(0) { sum, account in
+            if account.isArchived || account.categoryRaw != AssetCategory.liquid.rawValue { return sum }
+            return sum + account.balance
+        }
+    }
+
+    private var list: Bool { preferList || isSearching || voiceOver || typeSize.isAccessibilitySize }
+
+    private var newGroupItem: ((UUID?) -> Void)? {
+        guard !isSearching else { return nil }
+        return { group in add(group) }
     }
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 18) {
-                VStack(spacing: 6) {
-                    AmountText(value: total, size: 40, hidden: amountsHidden)
-                    Text("流动资产总计")
-                        .appFont(13)
-                        .foregroundStyle(Color.appSecondaryText)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.top, 6)
-
-                if isSearching {
-                    searchField
-                }
-
-                SectionCard(padding: 0) {
-                    VStack(spacing: 0) {
-                        ForEach(filteredAccounts) { account in
-                            Button {
-                                editorTarget = AccountEditorTarget(category: .liquid, account: account)
-                            } label: {
-                                row(account)
-                            }
-                            .buttonStyle(.plain)
-                            if account.id != filteredAccounts.last?.id {
-                                SettingsDivider()
-                            }
-                        }
-                        if filteredAccounts.isEmpty {
-                            emptyState
-                        }
+            VStack(alignment: .leading, spacing: 16) {
+                balance
+                if isSearching { searchField }
+                tabs
+                let items = filteredAccounts
+                if items.isEmpty {
+                    emptyState
+                } else {
+                    GroupSections(scope: section.scope, accounts: items, onAdd: newGroupItem) { grouped in
+                        WalletStack(accounts: grouped, useList: list, hidden: amountsHidden, open: open)
                     }
+                    .frame(maxWidth: .infinity)
                 }
+                footerButtons
             }
+            .frame(maxWidth: 580, alignment: .leading)
             .padding(.horizontal, Theme.Spacing.screen)
             .padding(.bottom, 24)
         }
@@ -76,147 +76,210 @@ struct LiquidAssetsView: View {
         .toolbarBackground(Color.appBackground, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                NavigationBackButton()
-            }
+            ToolbarItem(placement: .topBarLeading) { NavigationBackButton() }
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button {
-                    editorTarget = AccountEditorTarget(category: .liquid, account: nil)
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(accent)
-                }
-                .accessibilityLabel("新增账户")
-
-                Button {
-                    withAnimation(.easeInOut(duration: 0.18)) {
-                        isSearching.toggle()
-                    }
+                    isSearching.toggle()
                     if !isSearching { searchText = "" }
-                } label: {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(accent)
-                }
-                .accessibilityLabel("搜索账户")
+                } label: { toolIcon(isSearching ? "xmark" : "magnifyingglass") }
+                    .accessibilityLabel(isSearching ? "结束搜索" : "搜索账户")
+                options
             }
         }
-        .safeAreaInset(edge: .bottom) {
-            footerButtons
-        }
         .sheet(item: $editorTarget) { target in
-            AccountEditorView(category: target.category, account: target.account)
+            AccountEditorView(category: target.category, account: target.account,
+                              initialGroupID: target.initialGroupID, cardSelection: target.cardSelection,
+                              newCreditCard: target.category == .liability && target.account == nil)
                 .presentationDetents([.large])
                 .presentationCornerRadius(Theme.Radius.sheet)
                 .presentationBackground(Color.appBackground)
         }
+        .sheet(item: $details) { account in
+            CardArtworkEditor(account: account, showDetails: true)
+        }
+        .sheet(isPresented: $managing) { GroupsView(scope: section.scope) }
+        .fullScreenCover(item: $scanner, onDismiss: scannerClosed) { mode in
+            CardScannerView(initialMode: mode, onSkip: { addingWithoutArt = true }) { result in
+                pending = result
+            }
+        }
+        .confirmationDialog("已有相同卡面的明细", isPresented: $choosingExisting, titleVisibility: .visible) {
+            Button("新增另一张") { newCard() }
+            ForEach(existing) { account in
+                Button("查看 · \(account.name)") {
+                    pending = nil
+                    open(account)
+                }
+            }
+            Button("取消", role: .cancel) { pending = nil }
+        } message: {
+            Text("相同图案可以对应多张卡。请选择已有明细，或新增另一张。")
+        }
     }
 
-    // MARK: Rows
-
-    private func row(_ account: AssetAccount) -> some View {
-        HStack(spacing: 12) {
-            InstitutionIcon(account: account)
-
-            ValueRow(
-                label: VStack(alignment: .leading, spacing: 2) {
-                    Text(account.name)
-                        .appFont(15, weight: .medium)
-                        .foregroundStyle(Color.appPrimaryText)
-                    if !account.institution.isEmpty {
-                        Text(account.institution)
-                            .appFont(11)
-                            .foregroundStyle(Color.appSecondaryText)
-                    }
-                },
-                value: AmountText(value: account.balance, size: 16, weight: .semibold, hidden: amountsHidden)
-            )
+    private var balance: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("可用余额").appFont(14).foregroundStyle(Color.appSecondaryText)
+                AmountText(value: total, size: 34, hidden: amountsHidden)
+            }
+            Spacer(minLength: 0)
+            Button { amountsHidden.toggle() } label: {
+                Image(systemName: amountsHidden ? "eye.slash" : "eye")
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(Color.appSecondaryText)
+                    .frame(width: 44, height: 44)
+            }
+            .accessibilityLabel(amountsHidden ? "显示金额" : "隐藏金额")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .contentShape(Rectangle())
+        .padding(.top, 8)
+    }
+
+    private var tabs: some View {
+        HStack(spacing: 4) {
+            ScrollView(.horizontal) {
+                HStack(spacing: 6) {
+                    ForEach(WalletSection.allCases) { tab in
+                        let selected = section == tab
+                        Button { section = tab } label: {
+                            Text(tab.rawValue)
+                                .appFont(14, weight: .semibold)
+                                .foregroundStyle(selected ? onAccent : Color.appPrimaryText)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 10)
+                                .background(selected ? accent : Color.appCard, in: Capsule())
+                                .frame(minHeight: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+            Button { managing = true } label: {
+                Image(systemName: "folder")
+                    .foregroundStyle(Color.appSecondaryText)
+                    .frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("管理分组")
+        }
+    }
+
+    private var options: some View {
+        Menu {
+            Button("更新余额", systemImage: "arrow.triangle.2.circlepath") { router.presentQuickAction(.updateBalance) }
+            Button("账户转账", systemImage: "arrow.left.arrow.right") { router.presentQuickAction(.transfer) }
+            Divider()
+            Button("手动查找卡面", systemImage: "magnifyingglass") { scan(.catalog) }
+            Button("管理分组", systemImage: "folder") { managing = true }
+            Toggle("列表显示", isOn: $preferList)
+        } label: {
+            toolIcon("ellipsis")
+        }
+        .accessibilityLabel("更多操作")
+    }
+
+    private func toolIcon(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.system(size: 16, weight: .medium))
+            .foregroundStyle(Color.appPrimaryText)
+            .frame(width: 36, height: 36)
+            .background(Color.appCard, in: Circle())
     }
 
     private var emptyState: some View {
-        VStack(spacing: 6) {
-            Image(systemName: "tray")
-                .font(.system(size: 22))
+        VStack(spacing: 10) {
+            Image(systemName: "wallet.pass")
+                .font(.system(size: 26))
                 .foregroundStyle(Color.appTertiaryText)
-            Text("没有匹配的账户")
-                .appFont(14)
-                .foregroundStyle(Color.appSecondaryText)
+            Text(search.isEmpty ? "暂无\(section.rawValue)" : "没有匹配的明细")
+                .appFont(15, weight: .medium)
+            if section == .credit {
+                Text("信用卡待还金额计入负债，已从可用余额中排除。").appFont(13)
+            }
         }
+        .multilineTextAlignment(.center)
+        .foregroundStyle(Color.appSecondaryText)
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 36)
+        .padding(.vertical, 40)
+        .appCardStyle(radius: 16)
     }
 
     private var searchField: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 14))
-                .foregroundStyle(Color.appSecondaryText)
-            TextField("搜索账户", text: $searchText)
+            Image(systemName: "magnifyingglass").foregroundStyle(Color.appSecondaryText)
+            TextField("搜索\(section.rawValue)或分组", text: $searchText)
                 .appFont(15)
-                .foregroundStyle(Color.appPrimaryText)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
             if !searchText.isEmpty {
-                Button {
-                    searchText = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(Color.appTertiaryText)
+                Button { searchText = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Color.appTertiaryText)
                 }
-                .buttonStyle(.plain)
+                .accessibilityLabel("清空搜索")
             }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(Color.appElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.vertical, 12)
+        .background(Color.appElevated, in: RoundedRectangle(cornerRadius: 12))
     }
 
-    // MARK: Footer
-
     private var footerButtons: some View {
-        HStack(spacing: 12) {
-            Button {
-                router.presentQuickAction(.updateBalance)
-            } label: {
-                Text("更新余额")
-                    .appFont(16, weight: .semibold)
-                    .foregroundStyle(onAccent)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 50)
-                    .background(accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            }
-            .buttonStyle(.plain)
-
-            Button {
-                router.presentQuickAction(.transfer)
-            } label: {
-                Text("账户转账")
-                    .appFont(16, weight: .semibold)
-                    .foregroundStyle(accent)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 50)
-                    .background(
-                        accent.opacity(0.12),
-                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    )
-            }
-            .buttonStyle(.plain)
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+        return layout {
+            WalletAction(title: "拍摄银行卡", symbol: "camera") { scan(.camera) }
+            WalletAction(title: "手动新增", symbol: "plus", primary: false) { add(nil) }
         }
-        .padding(.horizontal, Theme.Spacing.screen)
-        .padding(.vertical, 10)
-        .background(.ultraThinMaterial)
+    }
+
+    private func add(_ group: UUID?) {
+        editorTarget = AccountEditorTarget(category: section == .credit ? .liability : .liquid, account: nil,
+                                           initialGroupID: group)
+    }
+
+    private func scan(_ mode: CardScannerMode) {
+        pending = nil
+        addingWithoutArt = false
+        scanner = mode
+    }
+
+    private func open(_ account: AssetAccount) {
+        if CardAccountRules.supportsArtwork(account) || WalletSection.virtual.contains(account) {
+            details = account
+        } else {
+            editorTarget = AccountEditorTarget(category: account.category, account: account)
+        }
+    }
+
+    private var existing: [AssetAccount] {
+        guard let pending else { return [] }
+        return accounts.filter {
+            CardAccountRules.supportsArtwork($0) && $0.category == pending.category &&
+                $0.artworkID == pending.artworkID &&
+                CardIssuer.normalized(CardAccountRules.issuer(of: $0)) == pending.issuer
+        }
+    }
+
+    private func scannerClosed() {
+        if addingWithoutArt {
+            addingWithoutArt = false
+            add(nil)
+        } else if let pending {
+            section = pending.category == .liability ? .credit : .debit
+            if existing.isEmpty { newCard() }
+            else { choosingExisting = true }
+        }
+    }
+
+    private func newCard() {
+        guard let pending else { return }
+        editorTarget = AccountEditorTarget(category: pending.category, account: nil, cardSelection: pending)
+        self.pending = nil
     }
 }
 
 #Preview {
-    NavigationStack {
-        LiquidAssetsView()
-    }
-    .environment(AppRouter())
-    .modelContainer(PreviewSeeder.previewContainer())
+    NavigationStack { LiquidAssetsView() }
+        .environment(AppRouter())
+        .modelContainer(PreviewSeeder.previewContainer())
 }

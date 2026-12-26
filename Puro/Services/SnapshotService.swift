@@ -10,11 +10,9 @@ enum SnapshotService {
         let normalized = calendar.startOfDay(for: day)
 
         let accounts = try context.fetch(FetchDescriptor<AssetAccount>())
-        let totals = LedgerEngine.totals(from: accounts)
-        let assets = AssetCategory.allCases
-            .filter { !$0.isLiability }
-            .reduce(0.0) { $0 + (totals[$1] ?? 0) }
-        let liabilities = totals[.liability] ?? 0
+        let totals = LedgerEngine.categoryBalances(from: accounts)
+        let assets = totals.reduce(0.0) { $1.key == AssetCategory.liability.rawValue ? $0 : $0 + $1.value }
+        let liabilities = totals[AssetCategory.liability.rawValue] ?? 0
 
         let descriptor = FetchDescriptor<DailySnapshot>(
             sortBy: [SortDescriptor(\.day, order: .reverse)]
@@ -27,17 +25,15 @@ enum SnapshotService {
             existing.netWorth = assets - liabilities
             existing.totalAssets = assets
             existing.totalLiabilities = liabilities
-            existing.breakdownJSON = DailySnapshot.encode(totals)
+            let unknown = existing.rawBreakdown.filter {
+                AssetCategory(rawValue: $0.key) == nil && !$0.key.hasPrefix("custom:")
+            }
+            existing.breakdownJSON = DailySnapshot.encodeRaw(unknown.merging(totals) { _, value in value })
         } else {
-            context.insert(
-                DailySnapshot(
-                    day: normalized,
-                    netWorth: assets - liabilities,
-                    totalAssets: assets,
-                    totalLiabilities: liabilities,
-                    breakdown: totals
-                )
-            )
+            let snapshot = DailySnapshot(day: normalized, netWorth: assets - liabilities,
+                                         totalAssets: assets, totalLiabilities: liabilities)
+            snapshot.breakdownJSON = DailySnapshot.encodeRaw(totals)
+            context.insert(snapshot)
         }
         try context.save()
     }
@@ -62,15 +58,10 @@ enum SnapshotService {
             guard let next = calendar.date(byAdding: .day, value: 1, to: cursor) else { break }
             cursor = next
             if calendar.isDate(cursor, inSameDayAs: today) { break }
-            context.insert(
-                DailySnapshot(
-                    day: cursor,
-                    netWorth: latest.netWorth,
-                    totalAssets: latest.totalAssets,
-                    totalLiabilities: latest.totalLiabilities,
-                    breakdown: latest.breakdown
-                )
-            )
+            let snapshot = DailySnapshot(day: cursor, netWorth: latest.netWorth, totalAssets: latest.totalAssets,
+                                         totalLiabilities: latest.totalLiabilities)
+            snapshot.breakdownJSON = latest.breakdownJSON
+            context.insert(snapshot)
             inserted += 1
             if inserted > 400 { break }
         }

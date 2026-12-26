@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>卡面图库 · Puro</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f7f8;--panel:white;--ink:#181c22;--muted:#596471;--line:#d9dfe4;--accent:#087461}
+@media(prefers-color-scheme:dark){
+  :root{--bg:#16181b;--panel:#23272b;--ink:#f4f5f7;--muted:#abb4bd;--line:#3f454c;--accent:#70d9bc}
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0 auto;width:min(1240px,92%);background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,"PingFang SC","Noto Sans CJK SC",sans-serif}
+header,.bar,.row,nav,.options{display:flex;align-items:center;gap:10px}
+header,.bar,.row{justify-content:space-between}
+header{padding:30px 0 24px;flex-wrap:wrap}
+h1,h2,p{margin:0}
+h1{display:flex;align-items:center;gap:12px;font-size:24px;letter-spacing:-.5px}
+h1:before{content:"";width:27px;height:18px;border-radius:4px;background:var(--ink);box-shadow:-4px -4px var(--accent);margin:4px 0 0 4px}
+h1 span{font-size:18px;font-weight:550;padding-left:12px;border-left:1px solid var(--line)}
+small,.bar,nav,.detail{color:var(--muted);font-size:13px}
+a{color:var(--accent);text-underline-offset:3px}
+button,input,select{font:inherit;color:var(--ink);border:1px solid var(--line);background:var(--panel);border-radius:10px;min-width:0;min-height:40px;padding:6px 10px}
+button,select{cursor:pointer}
+button:disabled{cursor:default;opacity:.45}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+button:hover:enabled,select:hover,input:hover{border-color:var(--accent)}
+#filters{display:grid;grid-template-columns:2.2fr 1fr 1.4fr 1fr 1fr;gap:10px;font-size:14px}
+#filters>*{min-height:46px}
+#search{position:relative;min-width:0}
+#search svg{position:absolute;left:14px;top:13px;color:var(--muted);pointer-events:none}
+input{width:100%;height:100%;padding-left:42px;font-size:16px}
+.bar{margin:16px 0;flex-wrap:wrap}
+.bar button{padding:0;border:0;background:transparent;color:var(--accent)}
+nav{justify-content:center;flex-wrap:wrap;margin:32px 0 48px}
+#grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:30px 24px}
+.card{display:flex;flex-direction:column;gap:4px;text-align:left;padding:0;background:transparent;border:0}
+.picture{width:100%;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;aspect-ratio:1.585;overflow:hidden;color:var(--muted);font-size:13px}
+.picture img{width:100%;height:100%;min-height:0;object-fit:contain;border-radius:5% / 8%}
+.card .picture{margin-bottom:7px;filter:drop-shadow(0 3px 4px #0a162218)}
+.card:hover strong{color:var(--accent)}
+.card strong,.card small{width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card strong{font-size:16px;font-weight:600}
+.card .row{width:100%;gap:4px}
+.count{color:var(--accent);font-size:12px;flex:none}
+#empty{text-align:center;padding:12vh 0;color:var(--muted)}
+dialog{width:min(680px,94%);padding:22px;border:1px solid var(--line);border-radius:20px;background:var(--panel);color:var(--ink);overflow-wrap:anywhere}
+dialog::backdrop{background:#080e19aa}
+h2{font-size:19px}
+dialog .row button{flex:none}
+.detail{margin:8px 0 18px}
+dialog .picture{height:min(50vh,400px);aspect-ratio:auto;background:var(--bg);border-radius:10px}
+dialog .picture img{border-radius:0}
+.options{margin-top:16px;flex-wrap:wrap;font-size:13px}
+.options button[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+#original{margin-left:auto}
+@media(max-width:1000px){
+  #grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:24px 16px}
+  #filters{grid-template-columns:1fr 1.3fr 1fr 1fr}
+  #search{grid-column:1/-1}
+}
+@media(max-width:710px){
+  header{padding:18px 0}
+  #filters,#grid{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px}
+  .card strong{font-size:14px}
+  .card small,.count{font-size:12px}
+  .bar{margin:10px 0}
+  dialog{padding:16px}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Puro <span>卡面图库</span></h1>
+  <small>来自 <a href="https://cards.gtbro.vip/" target="_blank" rel="noopener noreferrer">卡面图鉴</a>　仅供本地参考</small>
+</header>
+<main>
+  <div id="filters" role="search">
+    <label id="search">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6"/><path d="m13 13 5 5"/></svg>
+      <input type="search" id="query" placeholder="搜索银行、卡名或 BIN" aria-label="搜索银行、卡名或 BIN" autocomplete="off">
+    </label>
+    <select id="region" aria-label="地区"><option value="">全部地区</option></select>
+    <select id="issuer" aria-label="发行方"><option value="">全部发行方</option></select>
+    <select id="type" aria-label="卡种"><option value="">全部卡种</option></select>
+    <select id="organization" aria-label="卡组织"><option value="">全部卡组织</option></select>
+  </div>
+  <div class="bar">
+    <span id="total" role="status"></span>
+    <div class="row">
+      <button id="reset">清空筛选</button>
+      <select id="size" aria-label="每页条数">
+        <option value="24">每页 24 条</option><option value="48">每页 48 条</option><option value="96">每页 96 条</option>
+      </select>
+    </div>
+  </div>
+  <section id="grid" aria-label="卡面"></section>
+  <p id="empty" hidden>没有匹配的卡片，请尝试其他关键词或清空筛选。</p>
+  <nav aria-label="分页">
+    <button id="prev">上一页</button>
+    <select id="page" aria-label="跳转到页码"></select>
+    <button id="next">下一页</button>
+  </nav>
+</main>
+<dialog aria-labelledby="title">
+  <div class="row"><h2 id="title"></h2><button autofocus id="close">关闭</button></div>
+  <p class="detail"></p>
+  <div class="picture"></div>
+  <div class="options"></div>
+</dialog>
+<script>
+"use strict";
+const cards = __CARD_ROWS__;
+const regions = {CN:"中国大陆",HK:"中国香港",MO:"中国澳门",TW:"中国台湾",CH:"瑞士",DE:"德国",JP:"日本",SG:"新加坡"};
+const types = {Credit:"信用卡",Debit:"借记卡",Transit:"交通卡",Prepaid:"预付卡"};
+const roles = {front:"正面",back:"背面",alt:"其他版本"};
+const $ = selector => document.querySelector(selector);
+const dialog = $("dialog"), grid = $("#grid"), page = $("#page");
+const fields = ["region","issuer","type","organization"];
+const join = values => values.filter(Boolean).join(" · ");
+const local = image => /^images\/(?:[\w-]+\/)*[\w-]+\.\w+$/i.test(image?.path);
+const searchText = cards.map(c => join([c.issuer,c.name,c.bin,c.organization,c.tier,types[c.type]]).toLowerCase());
+let matches = cards;
+
+function el(tag, text, cls = "") {
+  const node = document.createElement(tag);
+  node.className = cls;
+  node.textContent = text;
+  return node;
+}
+function populate(field, rows) {
+  const menu = $("#" + field);
+  menu.length = 1;
+  const labels = field === "region" ? regions : field === "type" ? types : {};
+  const values = [...new Set(rows.map(c => c[field]).filter(Boolean))];
+  values.sort(new Intl.Collator("zh-CN").compare);
+  for (const v of values) menu.add(new Option(labels[v] || v, v));
+}
+function picture(container, image, title) {
+  container.textContent = "图片暂缺";
+  if (!local(image)) return;
+  const img = new Image();
+  img.alt = title;
+  img.loading = "lazy";
+  img.onerror = () => img.replaceWith("图片无法打开");
+  img.src = image.path;
+  container.replaceChildren(img);
+}
+function details(c) {
+  $("#title").textContent = c.name;
+  $(".detail").textContent = join([c.issuer,regions[c.region] || c.region,types[c.type],c.organization,c.tier,c.bin && "BIN " + c.bin]);
+  const options = $(".options"), link = el("a","");
+  link.id = "original";
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  options.replaceChildren();
+  let alternate = 0;
+  for (const image of c.images.length ? c.images : [{role:"front"}]) {
+    const label = roles[image.role] + (image.role === "alt" ? " " + ++alternate : "");
+    const button = el("button",label);
+    button.onclick = () => {
+      for (const b of options.querySelectorAll("button")) b.setAttribute("aria-pressed",String(b === button));
+      picture($("dialog .picture"),image,c.name + " " + label);
+      link.hidden = !local(image);
+      link.href = local(image) ? image.path : "";
+      link.textContent = "查看原图 " + image.width + " × " + image.height;
+    };
+    options.append(button);
+  }
+  options.append(link);
+  options.firstElementChild.click();
+  dialog.showModal();
+}
+function render(number) {
+  const size = Number($("#size").value), pages = Math.ceil(matches.length / size);
+  grid.replaceChildren();
+  for (const c of matches.slice((number-1)*size,number*size)) {
+    const button = el("button","","card"), face = el("span","","picture");
+    picture(face,c.images.find(i => i.role === "front"),c.name);
+    const meta = el("span","","row");
+    meta.append(el("small",join([types[c.type],c.organization,c.bin])));
+    if (c.images.length > 1) meta.append(el("span",c.images.length + " 张","count"));
+    button.append(face,el("small",c.issuer),el("strong",c.name),meta);
+    button.onclick = () => details(c);
+    grid.append(button);
+  }
+  $("#total").textContent = matches.length.toLocaleString("zh-CN") + " 条记录 · " + new Set(matches.map(c => c.issuer)).size + " 个发行方";
+  $("#empty").hidden = pages > 0;
+  $("nav").hidden = pages <= 1;
+  $("#prev").disabled = number <= 1;
+  $("#next").disabled = number >= pages;
+  page.length = 0;
+  for (let i=1; i<=pages; i++) page.add(new Option(i+" / "+pages+" 页",i));
+  page.value = number;
+}
+function filter() {
+  const terms = $("#query").value.trim().toLowerCase().split(/\s+/);
+  const filters = fields.map(key => [key,$("#"+key).value]).filter(([,value]) => value);
+  matches = cards.filter((c,i) => filters.every(([key,value]) => c[key] === value) && terms.every(t => searchText[i].includes(t)));
+  render(1);
+}
+function jump(number) {
+  render(number);
+  window.scrollTo(0,0);
+}
+for (const field of fields) populate(field,cards);
+$("#region").oninput = e => populate("issuer",cards.filter(c => !e.target.value || c.region === e.target.value));
+$("#filters").oninput = filter;
+$("#size").onchange = filter;
+$("#reset").onclick = () => {
+  $("#query").value = "";
+  for (const field of fields) $("#"+field).value = "";
+  populate("issuer",cards);
+  filter();
+};
+$("#prev").onclick = () => jump(Number(page.value)-1);
+$("#next").onclick = () => jump(Number(page.value)+1);
+page.onchange = () => jump(Number(page.value));
+$("#close").onclick = () => dialog.close();
+render(1);
+</script>
+</body>
+</html>

@@ -76,7 +76,7 @@ final class InstrumentSearchModel {
             for item in targets {
                 group.addTask {
                     let quote = try? await service.fetchQuote(ticker: item.code, kind: item.kind)
-                    return (item.code, quote?.price)
+                    return (item.id, quote?.price)
                 }
             }
             var result: [String: Double] = [:]

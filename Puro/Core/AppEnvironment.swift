@@ -16,12 +16,23 @@ enum ModelContainerFactory {
             BalanceRecord.self,
             DailySnapshot.self,
             AssetGroup.self,
+            CustomAssetCategory.self,
+            FixedAssetKind.self,
+            BusinessEvent.self,
             RecurringRule.self,
             InvestmentAccount.self,
+            CaptureEntry.self,
+            CaptureBinding.self,
+            CapturePosting.self,
+            CaptureSubmission.self,
+            HoldingsBatch.self,
         ])
     }
 
-    static func makeShared() throws -> ModelContainer {
+    /// 共享库暂不可用时，避免把同一批凭证导入回退库。
+    @MainActor private(set) static var sharedStoreUnavailable = false
+
+    @MainActor static func makeShared() throws -> ModelContainer {
         let schema = schema()
 
         // 只有 entitlement 真正可用时才尝试共享容器；否则静默回退，避免 TestFlight 启动崩溃。
@@ -39,6 +50,7 @@ enum ModelContainerFactory {
             ) {
                 return shared
             }
+            sharedStoreUnavailable = true
         }
 
         let localConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
@@ -57,24 +69,29 @@ enum ModelContainerFactory {
 enum AppEnvironment {
     static let container: ModelContainer = {
         do {
-            let container = try ModelContainerFactory.makeShared()
-            // 测试使用独立的内存容器。
-            if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
-                let context = container.mainContext
-                do {
-                    try LegacyDemoCleanup.run(in: context)
-                } catch {
-                    context.rollback()
-                    NSLog("旧版演示数据清理失败，将在下次启动重试：%@", error.localizedDescription)
-                    return container
-                }
-                try? SnapshotService.backfill(context: context)
-                _ = try? RecurringEngine.applyDueRules(context: context)
-                try? SnapshotService.captureToday(context: context)
-            }
-            return container
+            return try ModelContainerFactory.makeShared()
         } catch {
             fatalError("无法初始化 SwiftData 容器：\(error)")
         }
     }()
+
+    // 后台快捷指令只保存图片识别结果。正式账本维护由首个前台窗口触发。
+    private static var didStart = false
+
+    static func startForegroundLedger() {
+        guard !didStart, ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        didStart = true
+        let context = container.mainContext
+        guard !ModelContainerFactory.sharedStoreUnavailable else { return }
+        do {
+            try LegacyDemoCleanup.run(in: context)
+            try AssetOrganization.migrate(in: context)
+            try SnapshotService.backfill(context: context)
+            _ = try RecurringEngine.applyDueRules(context: context)
+            try SnapshotService.captureToday(context: context)
+        } catch {
+            context.rollback()
+            NSLog("账本维护未完成，将在下次启动重试")
+        }
+    }
 }

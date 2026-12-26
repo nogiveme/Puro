@@ -12,7 +12,9 @@ final class QuoteStore {
     var isRefreshing = false
 
     func quote(for account: AssetAccount) -> QuoteResult? {
-        quotes[account.ticker]
+        guard let quote = quotes[account.quoteKey],
+              account.holdingCheckedAt == nil || quote.updatedAt == account.quoteFetchedAt else { return nil }
+        return quote
     }
 
     func clear() {
@@ -41,23 +43,24 @@ enum QuoteCoordinator {
         store.errorMessage = nil
         defer { store.isRefreshing = false }
 
-        let requests = targets.map { account in
-            (
-                ticker: account.ticker,
-                kind: account.subType == .fund ? InstrumentKind.fund : InstrumentKind.stock
-            )
+        // 同一只证券可以在多个券商持有。基金与股票即使同码也分开查询。
+        var requests: [String: (ticker: String, kind: InstrumentKind)] = [:]
+        var versions: [UUID: Date] = [:]
+        for account in targets {
+            requests[account.quoteKey] = (account.ticker, account.usesExchangeQuotes ? .stock : .fund)
+            versions[account.id] = account.updatedAt
         }
 
         let results: [String: QuoteResult] = await withTaskGroup(
             of: (String, QuoteResult?).self
         ) { group in
-            for request in requests {
+            for (key, request) in requests {
                 group.addTask {
                     let quote = try? await service.fetchQuote(
                         ticker: request.ticker,
                         kind: request.kind
                     )
-                    return (request.ticker, quote)
+                    return (key, quote)
                 }
             }
             var collected: [String: QuoteResult] = [:]
@@ -75,7 +78,12 @@ enum QuoteCoordinator {
         }
 
         do {
-            try LedgerEngine.applyQuotes(results, to: targets, context: context)
+            // 请求在途时用户可能已经改动或校准持仓。
+            let edit = ModelContext(context.container)
+            edit.autosaveEnabled = false
+            let current = try edit.fetch(FetchDescriptor<AssetAccount>())
+            let unchanged = current.filter { !$0.isArchived && versions[$0.id] == $0.updatedAt }
+            try LedgerEngine.applyQuotes(results, to: unchanged, context: edit)
         } catch {
             store.errorMessage = error.localizedDescription
         }

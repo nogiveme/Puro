@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 
-/// 投资账户（券商 / 基金平台）。持仓通过名称关联；空名称表示默认账户。
+/// 投资账户（券商 / 基金平台）。持仓优先通过 ID 关联，空名称和空 ID 表示默认账户。
 @Model
 final class InvestmentAccount {
     var id: UUID = UUID()

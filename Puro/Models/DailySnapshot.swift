@@ -30,12 +30,16 @@ final class DailySnapshot {
 }
 
 extension DailySnapshot {
-    var breakdown: [AssetCategory: Double] {
+    var rawBreakdown: [String: Double] {
         guard let data = breakdownJSON.data(using: .utf8),
               let raw = try? JSONDecoder().decode([String: Double].self, from: data)
         else { return [:] }
+        return raw
+    }
+
+    var breakdown: [AssetCategory: Double] {
         var result: [AssetCategory: Double] = [:]
-        for (key, value) in raw {
+        for (key, value) in rawBreakdown {
             if let category = AssetCategory(rawValue: key) {
                 result[category] = value
             }
@@ -45,6 +49,10 @@ extension DailySnapshot {
 
     static func encode(_ breakdown: [AssetCategory: Double]) -> String {
         let raw = Dictionary(uniqueKeysWithValues: breakdown.map { ($0.key.rawValue, $0.value) })
+        return encodeRaw(raw)
+    }
+
+    static func encodeRaw(_ raw: [String: Double]) -> String {
         guard let data = try? JSONEncoder().encode(raw),
               let text = String(data: data, encoding: .utf8)
         else { return "{}" }

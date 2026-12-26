@@ -27,9 +27,13 @@ struct ContentView: View {
                     destination(for: route)
                 }
         }
+        .allowsHitTesting(!privacyManager.isLocked)
+        .accessibilityHidden(privacyManager.isLocked)
         .blur(radius: privacyManager.isLocked ? 18 : 0)
         .overlay {
-            if privacyManager.isLocked {
+            if scenePhase != .active && router.path.contains(.capture) {
+                Color.appBackground.ignoresSafeArea()
+            } else if privacyManager.isLocked {
                 PrivacyOverlayView(manager: privacyManager)
                     .transition(.opacity)
             }
@@ -91,10 +95,12 @@ struct ContentView: View {
             TrendAndReportView()
         case .settings:
             SettingsView()
+        case .capture:
+            CaptureHubView()
         case .recurringRules:
             RecurringRulesView()
-        case .groups:
-            GroupsView()
+        case .customCategory(let id):
+            GenericCategoryView(category: .fixed, customCategoryID: id)
         }
     }
 }

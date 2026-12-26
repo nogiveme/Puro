@@ -23,8 +23,30 @@ final class AssetAccount {
     var isArchived: Bool = false
     var note: String = ""
     var groupName: String = ""
+    var groupID: UUID?
+    var customCategoryID: UUID?
+    var fixedTypeName: String?
+    var fixedPurchasePrice: Double?
+    var fixedPurchaseDate: Date?
+    var counterparty: String?
+    var occurrenceDate: Date?
+    var dueDate: Date?
+    var dueDayOfMonth: Int?
+    var obligationKind: String?
+    var disposedAt: Date?
+    /// 卡面引用和模型索引分开维护。账本不包含图像或向量。
+    var artworkID: String?
+    var productID: String?
+    var cardSource: String?
     /// 投资账户名称；空字符串表示默认账户。
     var investmentAccountName: String = ""
+    /// 旧数据保留名称。用户核对归属后，持仓及券商现金使用相同的券商 ID。
+    var investmentAccountID: UUID?
+    var holdingCheckedAt: Date?
+    var quoteFetchedAt: Date?
+    /// 旧版 0 成本没有足够信息判定盈亏。
+    var costStatusRaw: String = ""
+    var isExchangeTradedFund: Bool = false
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
 
@@ -75,6 +97,19 @@ extension AssetAccount {
 
     var subType: InvestmentSubType {
         InvestmentSubType(rawValue: subTypeRaw) ?? .other
+    }
+
+    var hasKnownCost: Bool {
+        costStatusRaw.isEmpty ? costBasis > 0 : costStatusRaw == "known" || costStatusRaw == "estimated"
+    }
+
+    var usesExchangeQuotes: Bool {
+        subType == .stock || isExchangeTradedFund ||
+        (subType == .fund && name.localizedCaseInsensitiveContains("ETF") && HoldingsMarket.isETF(ticker))
+    }
+
+    var quoteKey: String {
+        usesExchangeQuotes ? "stock." + MarketSymbol(ticker: ticker).tencentSymbol : "fund." + ticker
     }
 
     /// 持仓或账户的浮动盈亏。

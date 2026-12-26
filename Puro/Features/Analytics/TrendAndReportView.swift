@@ -10,6 +10,7 @@ struct TrendAndReportView: View {
     @Environment(\.displayCurrency) private var money
     @Query(sort: \DailySnapshot.day) private var snapshots: [DailySnapshot]
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
+    @Query private var captured: [CaptureEntry]
     @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
     @AppStorage(SettingsKey.redUpGreenDown) private var redUpGreenDown = false
 
@@ -232,36 +233,38 @@ struct TrendAndReportView: View {
 
                     HStack(alignment: .top) {
                         reportColumn(
-                            title: "本月净流入",
+                            title: "本月净资产变化",
                             value: money.formatted(monthInflow, signed: true),
                             tint: monthInflow >= 0 ? .appPositive : .appNegative
                         )
                         Spacer()
                         reportColumn(
-                            title: "投资盈亏",
-                            value: money.formatted(summary.investmentProfitLoss, signed: true),
+                            title: summary.unknownCostCount == 0 ? "投资浮盈" : "已知成本持仓盈亏",
+                            value: knownProfit,
                             tint: ChangePalette.tint(
                                 for: summary.investmentProfitLoss,
                                 redUpGreenDown: redUpGreenDown
                             )
                         )
                     }
+                    if summary.unknownCostCount > 0 {
+                        Text("有 \(summary.unknownCostCount) 项持仓成本待补，已计入资产，暂不计算盈亏。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
 
             HStack(spacing: 10) {
                 statTile(
-                    title: "累计收益",
+                    title: "累计净资产变化",
                     value: money.formatted(cumulativeGain, signed: true),
                     tint: ChangePalette.tint(for: cumulativeGain, redUpGreenDown: redUpGreenDown)
                 )
                 statTile(
-                    title: "年化收益",
-                    value: MoneyFormat.percent(annualizedReturn),
-                    tint: ChangePalette.tint(
-                        for: annualizedReturn,
-                        redUpGreenDown: redUpGreenDown
-                    )
+                    title: "本月记账净支出",
+                    value: money.formatted(monthlyExpenses),
+                    tint: .appPrimaryText
                 )
             }
         }
@@ -305,7 +308,7 @@ struct TrendAndReportView: View {
         guard let monthStart = calendar.dateInterval(of: .month, for: latest.day)?.start else {
             return 0
         }
-        guard let baseline = sorted.first(where: { $0.day >= monthStart && $0.day < latest.day }) else {
+        guard let baseline = sorted.last(where: { $0.day < monthStart }) ?? sorted.first else {
             return 0
         }
         return latest.netWorth - baseline.netWorth
@@ -317,15 +320,18 @@ struct TrendAndReportView: View {
         return last.netWorth - first.netWorth
     }
 
-    private var annualizedReturn: Double {
-        let sorted = snapshots.sorted { $0.day < $1.day }
-        guard let first = sorted.first,
-              let last = sorted.last,
-              first.netWorth > 0
-        else { return 0 }
-        let days = max(last.day.timeIntervalSince(first.day) / 86_400, 1)
-        let ratio = last.netWorth / first.netWorth
-        return (pow(ratio, 365 / days) - 1) * 100
+    private var knownProfit: String {
+        guard accounts.contains(where: { !$0.isArchived && $0.category == .investment && $0.hasKnownCost })
+        else { return "—" }
+        return money.formatted(summary.investmentProfitLoss, signed: true)
+    }
+
+    private var monthlyExpenses: Double {
+        let calendar = Calendar.current
+        let now = Date()
+        return captured.filter {
+            !$0.isVoided && calendar.isDate($0.occurredAt, equalTo: now, toGranularity: .month)
+        }.reduce(0.0) { $0 + Double($1.expenseCents) / 100 }
     }
 }
 

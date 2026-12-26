@@ -8,8 +8,9 @@ enum Route: Hashable, Sendable {
     case allocation
     case trend
     case settings
+    case capture
     case recurringRules
-    case groups
+    case customCategory(UUID)
 }
 
 enum QuickActionMode: String, CaseIterable, Identifiable, Sendable {

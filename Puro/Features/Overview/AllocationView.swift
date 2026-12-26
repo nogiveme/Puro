@@ -4,11 +4,13 @@ import SwiftData
 /// 屏 2（深色稿）：资产分配色块图。
 struct AllocationView: View {
     var embedded: Bool = false
-    var onOpenCategory: ((AssetCategory) -> Void)? = nil
+    var onOpenCategory: ((Route) -> Void)? = nil
     var onOpenHolding: ((UUID) -> Void)? = nil
 
     @Environment(AppRouter.self) private var router
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
+
+    @Query(sort: \CustomAssetCategory.sortOrder) private var customCategories: [CustomAssetCategory]
 
     @State private var mode: AllocationMode = .assets
 
@@ -29,7 +31,7 @@ struct AllocationView: View {
     }
 
     private var summary: PortfolioSummary {
-        LedgerEngine.summary(accounts: activeAccounts, snapshots: [])
+        LedgerEngine.summary(accounts: activeAccounts, snapshots: [], customCategories: customCategories)
     }
 
     private var investments: [AssetAccount] {
@@ -41,15 +43,13 @@ struct AllocationView: View {
     private var entries: [TreemapEntry] {
         switch mode {
         case .assets:
-            let summary = self.summary
-            return AssetCategory.allCases.compactMap { category in
-                let total = summary.total(for: category)
-                guard total > 0 else { return nil }
+            return summary.shares.compactMap { item in
+                guard item.total > 0 else { return nil }
                 return TreemapEntry(
-                    id: category.rawValue,
-                    label: "\(category.title) \(MoneyFormat.sharePercent(summary.share(for: category)))",
-                    amount: total,
-                    colors: category.colors
+                    id: item.id,
+                    label: "\(item.title) \(MoneyFormat.sharePercent(item.share))",
+                    amount: item.total,
+                    colors: item.colors
                 )
             }
         case .portfolio:
@@ -113,12 +113,9 @@ struct AllocationView: View {
     private func handleSelection(_ entry: TreemapEntry) {
         switch mode {
         case .assets:
-            if let category = AssetCategory(rawValue: entry.id) {
-                if let onOpenCategory {
-                    onOpenCategory(category)
-                } else {
-                    router.push(.category(category))
-                }
+            if let item = summary.shares.first(where: { $0.id == entry.id }) {
+                if let onOpenCategory { onOpenCategory(item.route) }
+                else { router.push(item.route) }
             }
         case .portfolio:
             if let account = investments.first(where: { $0.id.uuidString == entry.id }) {

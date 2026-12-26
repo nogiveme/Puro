@@ -3,3 +3,8 @@ xcuserdata/
 *.xcuserstate
 DerivedData/
 build/
+/local/card-art/
+/Scripts/card_art/__pycache__/
+
+# Never commit private or build-time card packs.
+*.purocards

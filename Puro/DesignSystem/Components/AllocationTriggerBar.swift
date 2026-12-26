@@ -31,7 +31,7 @@ struct AllocationDrawer: ViewModifier {
                     embedded: true,
                     onOpenCategory: { category in
                         isExpanded = false
-                        router.push(.category(category))
+                        router.push(category)
                     },
                     onOpenHolding: { id in
                         isExpanded = false
@@ -55,7 +55,7 @@ struct AllocationDrawer: ViewModifier {
                     HStack(spacing: 2) {
                         ForEach(segments) { segment in
                             Rectangle()
-                                .fill(segment.category.colors.stripe)
+                                .fill(segment.colors.stripe)
                                 .frame(width: width * CGFloat(segment.total / total))
                         }
                     }
@@ -142,5 +142,5 @@ private struct AllocationSlide<Handle: View>: View {
         .modifier(AllocationDrawer(initiallyExpanded: false, shares: []))
         .appScreenBackground()
         .environment(AppRouter())
-        .modelContainer(for: AssetAccount.self, inMemory: true)
+        .modelContainer(for: [AssetAccount.self, CustomAssetCategory.self], inMemory: true)
 }

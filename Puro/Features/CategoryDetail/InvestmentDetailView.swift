@@ -21,6 +21,21 @@ struct InvestmentDetailView: View {
             if let account {
                 VStack(spacing: 18) {
                     header(account)
+                    SettingsCard {
+                        Button { editorTarget = AccountEditorTarget(category: .investment, account: account) } label: {
+                            SettingsRow(symbol: "building.columns", title: "所属账户") {
+                                SettingsDisclosure(value: account.investmentAccountName.isEmpty ? "默认账户" : account.investmentAccountName)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        SettingsDivider()
+                        Button { editorTarget = AccountEditorTarget(category: .investment, account: account) } label: {
+                            SettingsRow(symbol: "folder", title: "分组") {
+                                SettingsDisclosure(value: account.groupName.isEmpty ? "未分组" : account.groupName)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
                     metrics(account)
                     position(account)
                 }
@@ -82,13 +97,23 @@ struct InvestmentDetailView: View {
                 .appFont(12)
                 .foregroundStyle(Color.appSecondaryText)
             AmountText(value: account.balance, size: 40, hidden: amountsHidden)
-            ChangeChip(text: MoneyFormat.percent(account.dayChangePercent), tint: tint)
-            if let quote = quoteStore.quotes[account.ticker] {
+            if account.holdingCheckedAt == nil || account.quoteFetchedAt != nil {
+                ChangeChip(text: MoneyFormat.percent(account.dayChangePercent), tint: tint)
+            }
+            if let checked = account.holdingCheckedAt {
+                Text("持仓核对 " + checked.formatted(date: .numeric, time: .shortened))
+                    .appFont(11).foregroundStyle(Color.appSecondaryText)
+            }
+            if let fetched = account.quoteFetchedAt {
+                Text("行情刷新 " + fetched.formatted(date: .numeric, time: .shortened))
+                    .appFont(11).foregroundStyle(Color.appSecondaryText)
+            }
+            if let quote = quoteStore.quote(for: account) {
                 Text("现价 \(money.unitPrice(quote.price, isFund: account.subType == .fund))")
                     .appNumber(11, weight: .medium)
                     .foregroundStyle(Color.appSecondaryText)
             }
-            if let points = quoteStore.quotes[account.ticker]?.sparkline, points.count > 1 {
+            if let points = quoteStore.quote(for: account)?.sparkline, points.count > 1 {
                 SparklineView(points: points, color: tint, size: CGSize(width: 200, height: 56))
                     .padding(.top, 4)
             }
@@ -101,8 +126,12 @@ struct InvestmentDetailView: View {
             for: account.profitLoss,
             redUpGreenDown: redUpGreenDown
         )
-        let cost = metric(title: "持仓成本", value: money.formatted(account.costBasis), tint: .appPrimaryText)
-        let profit = metric(title: "浮动盈亏", value: money.formatted(account.profitLoss, signed: true), tint: profitTint)
+        let cost = metric(title: account.costStatusRaw == "estimated" ? "推算持仓成本" : "持仓成本",
+                          value: account.hasKnownCost ? money.formatted(account.costBasis) : "待补",
+                          tint: .appPrimaryText)
+        let profit = metric(title: "浮动盈亏",
+                            value: account.hasKnownCost ? money.formatted(account.profitLoss, signed: true) : "—",
+                            tint: account.hasKnownCost ? profitTint : .appSecondaryText)
         let shares = metric(title: "持仓份额", value: MoneyFormat.grouped(account.shares), tint: .appPrimaryText)
         return SectionCard {
             ViewThatFits(in: .horizontal) {
@@ -146,9 +175,9 @@ struct InvestmentDetailView: View {
                 ? account.profitLoss / account.costBasis * 100
                 : 0
             return [
-                ("成本单价", money.unitPrice(costPrice, isFund: account.subType == .fund)),
+                ("成本单价", account.hasKnownCost ? money.unitPrice(costPrice, isFund: account.subType == .fund) : "待补"),
                 ("当前单价", money.unitPrice(currentPrice, isFund: account.subType == .fund)),
-                ("盈亏比例", MoneyFormat.percent(profitRatio)),
+                ("盈亏比例", account.hasKnownCost && account.costBasis > 0 ? MoneyFormat.percent(profitRatio) : "—"),
                 ("当前市值", money.formatted(account.balance)),
             ]
         }()

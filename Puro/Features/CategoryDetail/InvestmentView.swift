@@ -1,194 +1,276 @@
 import SwiftUI
 import SwiftData
 
-/// 屏 4：投资大类，全部 / 股票 / 基金；导航栏右侧切换投资账户。
 struct InvestmentView: View {
     @Environment(AppRouter.self) private var router
     @Environment(QuoteStore.self) private var quoteStore
     @Environment(QuoteRefreshController.self) private var refreshController
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
     @Query(sort: \InvestmentAccount.sortOrder) private var investmentAccounts: [InvestmentAccount]
+    @Query(sort: \AssetGroup.sortOrder) private var allGroups: [AssetGroup]
     @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
     @AppStorage(SettingsKey.redUpGreenDown) private var redUpGreenDown = false
 
     @State private var filter: InvestmentFilter = .all
     @State private var editorTarget: AccountEditorTarget?
-    @State private var selectedInvestmentAccount: String?
+    @State private var selected: GroupScope?
     @State private var showAccountManager = false
     @State private var showAddInvestment = false
     @State private var pendingEditAccount: AssetAccount?
+    @State private var groupManagement: GroupScope?
+    @State private var picking: Action?
+    @State private var pendingAction: Action?
+    @State private var addToGroup: UUID?
 
-    private var investments: [AssetAccount] {
-        accounts.filter { !$0.isArchived && $0.category == .investment }
+    private enum Action: Int, Identifiable {
+        case browse, add, manual, groups
+        var id: Int { rawValue }
     }
 
-    private var effectiveAccountName: String? {
-        guard let selectedInvestmentAccount,
-              investmentAccounts.contains(where: { $0.name == selectedInvestmentAccount })
-        else { return nil }
-        return selectedInvestmentAccount
+    private var owners: [GroupScope] {
+        [GroupScope(category: .investment)] + investmentAccounts.map {
+            GroupScope(category: .investment, investmentAccountID: $0.id)
+        }
+    }
+
+    private func name(of scope: GroupScope?) -> String {
+        guard let scope else { return "全部账户" }
+        guard let id = scope.investmentAccountID else { return "默认账户" }
+        return investmentAccounts.first(where: { $0.id == id })?.name ?? "待核对账户"
+    }
+
+    private func owner(of account: AssetAccount) -> GroupScope? {
+        if let scope = account.groupScope {
+            if let id = scope.investmentAccountID, !investmentAccounts.contains(where: { $0.id == id }) {
+                return nil
+            }
+            return scope
+        }
+        let matches = investmentAccounts.filter { $0.name == account.investmentAccountName }
+        guard matches.count == 1 else { return nil }
+        return GroupScope(category: .investment, investmentAccountID: matches[0].id)
     }
 
     private var scopedInvestments: [AssetAccount] {
-        guard let effectiveAccountName else { return investments }
-        return investments.filter { $0.investmentAccountName == effectiveAccountName }
+        accounts.filter { !$0.isArchived && $0.category == .investment && (selected == nil || owner(of: $0) == selected) }
     }
 
-    private var filteredInvestments: [AssetAccount] {
-        scopedInvestments.filter { filter.matches($0) }
-    }
-
-    private var total: Double {
-        scopedInvestments.reduce(0) { $0 + $1.balance }
-    }
+    private var filtered: [AssetAccount] { scopedInvestments.filter { filter.matches($0) } }
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 18) {
-                VStack(spacing: 6) {
-                    AmountText(value: total, size: 40, hidden: amountsHidden)
-                    Text("投资总市值")
-                        .appFont(13)
-                        .foregroundStyle(Color.appSecondaryText)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.top, 6)
-
+            VStack(alignment: .leading, spacing: 18) {
+                header
                 SegmentedTabs(items: InvestmentFilter.allCases, selection: $filter) { $0.title }
-
                 if let message = quoteStore.errorMessage {
-                    Text(message)
-                        .appFont(11)
-                        .foregroundStyle(Color.appNegative)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(message).font(.footnote).foregroundStyle(Color.appNegative)
                 }
-
-                VStack(spacing: 10) {
-                    ForEach(filteredInvestments) { account in
-                        rowCard(account)
-                    }
+                if let selected {
+                    groupedHoldings(in: selected)
+                } else {
+                    aggregate
                 }
-
-                if filteredInvestments.isEmpty {
-                    Text("暂无持仓，从右上角账户菜单添加投资标的")
+                if filtered.isEmpty && !allGroups.contains(where: { $0.scopeKey == selected?.key }) {
+                    Text("暂无持仓，可在下方添加投资标的")
                         .appFont(14)
                         .foregroundStyle(Color.appSecondaryText)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 40)
+                        .padding(.vertical, 32)
                 }
+                actions
             }
             .padding(.horizontal, Theme.Spacing.screen)
-            .padding(.bottom, 24)
+            .padding(.vertical, 16)
         }
         .scrollIndicators(.hidden)
-        .refreshable { [controller = refreshController] in
-            await controller.refresh()
-        }
+        .refreshable { [controller = refreshController] in await controller.refresh() }
         .appScreenBackground()
         .navigationTitle("投资")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Color.appBackground, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                NavigationBackButton()
-            }
+            ToolbarItem(placement: .topBarLeading) { NavigationBackButton(label: "") }
             ToolbarItem(placement: .topBarTrailing) {
-                accountMenu
+                Button { begin(.groups) } label: {
+                    Image(systemName: "folder")
+                        .foregroundStyle(Color.appPrimaryText)
+                        .frame(width: 36, height: 36)
+                        .background(Color.appCard, in: Circle())
+                }
+                .accessibilityLabel("管理分组")
             }
         }
         .sheet(item: $editorTarget) { target in
             AccountEditorView(
-                category: target.category,
-                account: target.account,
-                initialInvestmentAccount: effectiveAccountName ?? ""
+                category: .investment, account: target.account,
+                initialInvestmentAccount: selected?.investmentAccountID == nil ? "" : name(of: selected),
+                initialGroupID: target.initialGroupID, initialInvestmentAccountID: selected?.investmentAccountID
             )
-            .presentationDetents([.large])
             .presentationCornerRadius(Theme.Radius.sheet)
-            .presentationBackground(Color.appBackground)
         }
-        .sheet(isPresented: $showAccountManager) {
-            InvestmentAccountsView()
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
-                .presentationCornerRadius(Theme.Radius.sheet)
-                .presentationBackground(Color.appBackground)
-        }
+        .sheet(item: $picking, onDismiss: finishPicking) { action in picker(action) }
+        .sheet(item: $groupManagement) { scope in GroupsView(scope: scope) }
+        .sheet(isPresented: $showAccountManager) { InvestmentAccountsView() }
         .sheet(isPresented: $showAddInvestment, onDismiss: openPendingEditor) {
-            AddInvestmentView(initialAccountName: effectiveAccountName ?? "") { created in
+            AddInvestmentView(initialAccountName: selected?.investmentAccountID == nil ? "" : name(of: selected),
+                              initialAccountID: selected?.investmentAccountID, initialGroupID: addToGroup) { created in
                 pendingEditAccount = created
             }
-            .presentationDetents([.large])
-            .presentationDragIndicator(.visible)
             .presentationCornerRadius(Theme.Radius.sheet)
-            .presentationBackground(Color.appBackground)
+        }
+        .onChange(of: owners) { _, available in
+            if let selected, !available.contains(selected) { self.selected = nil }
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                Button { begin(.browse) } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: "building.columns")
+                        Text(name(of: selected)).appFont(15, weight: .semibold)
+                        Image(systemName: "chevron.down").font(.caption)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(Color.appCard, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                Spacer()
+                Text("投资账户").font(.footnote).foregroundStyle(Color.appSecondaryText)
+            }
+            .padding(.bottom, 12)
+            AmountText(value: scopedInvestments.reduce(0) { $0 + $1.balance }, size: 38, hidden: amountsHidden)
+            Text("持仓市值").font(.footnote).foregroundStyle(Color.appSecondaryText)
+        }
+    }
+
+    @ViewBuilder private var aggregate: some View {
+        let grouped = Dictionary(grouping: filtered, by: { owner(of: $0) })
+        ForEach(owners) { scope in
+            if let items = grouped[scope], !items.isEmpty {
+                VStack(spacing: 10) {
+                    Button { selected = scope } label: {
+                        HStack {
+                            Text(name(of: scope)).appFont(15, weight: .semibold)
+                            Spacer()
+                            AmountText(value: items.reduce(0) { $0 + $1.balance }, size: 15,
+                                       weight: .medium, hidden: amountsHidden)
+                            Image(systemName: "chevron.right").font(.caption)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    holdings(items)
+                }
+            }
+        }
+        if let unassigned = grouped[nil], !unassigned.isEmpty {
+            Text("待核对归属 · 编辑持仓选择账户").font(.footnote)
+            holdings(unassigned)
+        }
+    }
+
+    private func groupedHoldings(in scope: GroupScope) -> some View {
+        GroupSections(scope: scope, accounts: filtered, onAdd: { begin(.add, groupID: $0) }) { items in
+            if !items.isEmpty { holdings(items) }
+        }
+    }
+
+    private func holdings(_ items: [AssetAccount]) -> some View {
+        SectionCard(padding: 0) {
+            VStack(spacing: 0) {
+                ForEach(items) { account in
+                    rowCard(account)
+                    if account.id != items.last?.id { Divider().padding(.leading, 14) }
+                }
+            }
+        }
+    }
+
+    private var actions: some View {
+        VStack(spacing: 14) {
+            SettingsCard {
+                Button { begin(.groups) } label: {
+                    SettingsRow(symbol: "folder", title: "管理分组") { SettingsDisclosure() }
+                }
+            }
+            SettingsCard {
+                Menu {
+                    Button("添加投资标的", systemImage: "magnifyingglass") { begin(.add) }
+                    Button("手动录入持仓", systemImage: "square.and.pencil") { begin(.manual) }
+                    Button("识别持仓截图", systemImage: "text.viewfinder") { router.push(.capture) }
+                } label: {
+                    SettingsRow(symbol: "plus", title: "新增持仓") { SettingsDisclosure() }
+                }
+                SettingsDivider()
+                Button { showAccountManager = true } label: {
+                    SettingsRow(symbol: "building.columns", title: "管理投资账户") { SettingsDisclosure() }
+                }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func picker(_ action: Action) -> some View {
+        NavigationStack {
+            List {
+                if action == .browse {
+                    Section("汇总") { option(nil, action: action) }
+                }
+                Section("账户") {
+                    ForEach(owners) { scope in option(scope, action: action) }
+                }
+            }
+            .navigationTitle(action == .browse ? "投资账户" : "先选择归属账户")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { picking = nil }
+                }
+            }
+        }
+    }
+
+    private func option(_ scope: GroupScope?, action: Action) -> some View {
+        Button {
+            selected = scope
+            pendingAction = action == .browse ? nil : action
+            picking = nil
+        } label: {
+            HStack {
+                Label(name(of: scope), systemImage: scope == nil ? "square.stack" : "building.columns")
+                Spacer()
+                if selected == scope { Image(systemName: "checkmark.circle.fill") }
+            }
+        }
+    }
+
+    private func begin(_ action: Action, groupID: UUID? = nil) {
+        guard action != .browse, let selected else { picking = action; return }
+        switch action {
+        case .browse: break
+        case .groups: groupManagement = selected
+        case .manual: editorTarget = AccountEditorTarget(category: .investment, account: nil, initialGroupID: groupID)
+        case .add:
+            addToGroup = groupID
+            showAddInvestment = true
+        }
+    }
+
+    private func finishPicking() {
+        if let pendingAction {
+            self.pendingAction = nil
+            begin(pendingAction)
         }
     }
 
     private func openPendingEditor() {
         guard let account = pendingEditAccount else { return }
         pendingEditAccount = nil
+        selected = owner(of: account)
         editorTarget = AccountEditorTarget(category: .investment, account: account)
-    }
-
-    // MARK: Account switcher
-
-    private var accountMenu: some View {
-        Menu {
-            Button {
-                selectedInvestmentAccount = nil
-            } label: {
-                Label(
-                    "默认账户（全部）",
-                    systemImage: effectiveAccountName == nil ? "checkmark" : "building.columns"
-                )
-            }
-
-            ForEach(investmentAccounts) { account in
-                Button {
-                    selectedInvestmentAccount = account.name
-                } label: {
-                    Label(
-                        account.name,
-                        systemImage: effectiveAccountName == account.name
-                            ? "checkmark"
-                            : "building.columns"
-                    )
-                }
-            }
-
-            Divider()
-
-            Button {
-                showAddInvestment = true
-            } label: {
-                Label("添加投资标的…", systemImage: "plus")
-            }
-
-            Button {
-                editorTarget = AccountEditorTarget(category: .investment, account: nil)
-            } label: {
-                Label("手动录入持仓…", systemImage: "square.and.pencil")
-            }
-
-            Button {
-                showAccountManager = true
-            } label: {
-                Label("管理投资账户…", systemImage: "gearshape")
-            }
-        } label: {
-            HStack(spacing: 4) {
-                Text(effectiveAccountName ?? "全部账户")
-                    .appFont(13, weight: .medium)
-                    .foregroundStyle(Color.appPrimaryText)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Color.appSecondaryText)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(Color.appElevated, in: Capsule())
-        }
     }
 
     // MARK: Rows
@@ -198,12 +280,6 @@ struct InvestmentView: View {
             for: account.dayChangePercent,
             redUpGreenDown: redUpGreenDown
         )
-        let accountLabel = account.investmentAccountName.isEmpty
-            ? "默认账户"
-            : account.investmentAccountName
-        let subtitle = [account.ticker, accountLabel]
-            .filter { !$0.isEmpty }
-            .joined(separator: " · ")
 
         return Button {
             router.push(.investmentDetail(account.id))
@@ -215,18 +291,15 @@ struct InvestmentView: View {
                         .foregroundStyle(Color.appPrimaryText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
-                    Text(subtitle)
+                    Text(account.ticker.isEmpty ? account.subType.title : account.ticker)
                         .appNumber(11, weight: .regular)
                         .foregroundStyle(Color.appSecondaryText)
                         .lineLimit(1)
-                    Text(account.subType.title)
-                        .appFont(11)
-                        .foregroundStyle(Color.appSecondaryText)
                 }
 
                 Spacer(minLength: 4)
 
-                if let points = quoteStore.quotes[account.ticker]?.sparkline, points.count > 1 {
+                if let points = quoteStore.quote(for: account)?.sparkline, points.count > 1 {
                     SparklineView(points: points, color: tint)
                 }
 
@@ -238,7 +311,8 @@ struct InvestmentView: View {
                         hidden: amountsHidden
                     )
                     ChangeChip(
-                        text: MoneyFormat.percent(account.dayChangePercent),
+                        text: account.holdingCheckedAt != nil && account.quoteFetchedAt == nil
+                            ? "待刷新" : MoneyFormat.percent(account.dayChangePercent),
                         tint: tint,
                         size: 11
                     )
@@ -247,7 +321,6 @@ struct InvestmentView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .appCardStyle(radius: 18)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

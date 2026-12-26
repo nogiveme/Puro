@@ -18,6 +18,9 @@ final class BalanceRecord {
     var transferGroupID: UUID?
     var counterpartyAccountID: UUID?
     var counterpartyName: String = ""
+    /// 已确认的识别交易及其冲正。旧手记保持原样，通过 CapturePosting 关联。
+    var captureEntryID: UUID?
+    var reversesRecordID: UUID?
 
     init(
         account: AssetAccount,

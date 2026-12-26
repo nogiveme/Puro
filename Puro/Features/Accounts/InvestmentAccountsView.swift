@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// 投资账户管理：新建、重命名、删除。持仓通过名称关联，空名称属于默认账户。
+/// 投资账户管理：新建、重命名、删除。以 ID 保持分组和持仓关联。
 struct InvestmentAccountsView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -14,6 +14,7 @@ struct InvestmentAccountsView: View {
     @State private var isShowingAlert = false
     @State private var deleteTarget: InvestmentAccount?
     @State private var isShowingDelete = false
+    @State private var issue: String?
 
     enum AlertMode: Identifiable {
         case create
@@ -45,6 +46,9 @@ struct InvestmentAccountsView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
+                    if let issue {
+                        Text(issue).appFont(13).foregroundStyle(Color.appNegative)
+                    }
                     SectionCard(padding: 0) {
                         VStack(spacing: 0) {
                             ForEach(accounts) { account in
@@ -54,7 +58,7 @@ struct InvestmentAccountsView: View {
                                 }
                             }
                             if accounts.isEmpty {
-                                Text("还没有投资账户，点右上角 + 新建；不建也行，持仓默认归入默认账户")
+                                Text("点右上角加号新建投资账户，也可直接使用默认账户。")
                                     .appFont(13)
                                     .foregroundStyle(Color.appSecondaryText)
                                     .multilineTextAlignment(.center)
@@ -65,7 +69,7 @@ struct InvestmentAccountsView: View {
                         }
                     }
 
-                    Text("默认账户显示全部持仓；删除账户后，其持仓会回到默认账户。")
+                    Text("「全部账户」仅供汇总。长按可修改名称，移除持仓、券商现金及分组后才能删除账户。")
                         .appFont(11)
                         .foregroundStyle(Color.appTertiaryText)
                         .multilineTextAlignment(.center)
@@ -104,7 +108,7 @@ struct InvestmentAccountsView: View {
                 Button(alertMode?.confirmTitle ?? "保存") { commitAlert() }
             }
             .confirmationDialog(
-                "删除后，账户下的持仓会回到默认账户。",
+                "确认删除此空账户？",
                 isPresented: $isShowingDelete,
                 titleVisibility: .visible
             ) {
@@ -159,16 +163,22 @@ struct InvestmentAccountsView: View {
     }
 
     private func holdingCount(for account: InvestmentAccount) -> Int {
-        holdings.filter {
-            !$0.isArchived
-                && $0.category == .investment
-                && $0.investmentAccountName == account.name
+        holdings.filter { holding in
+            guard !holding.isArchived, holding.category == .investment else { return false }
+            if let owner = holding.investmentAccountID { return owner == account.id }
+            return holding.investmentAccountName == account.name
         }.count
     }
 
     private func commitAlert() {
         let name = draftName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, let mode = alertMode else { return }
+        issue = nil
+        if case .rename(let account) = mode, name == account.name { return }
+        guard !["默认账户", "全部账户"].contains(name), !accounts.contains(where: { $0.name == name }) else {
+            issue = "该投资账户名称已使用，请换一个名称。"
+            return
+        }
 
         switch mode {
         case .create:
@@ -176,23 +186,42 @@ struct InvestmentAccountsView: View {
             context.insert(InvestmentAccount(name: name, sortOrder: nextOrder))
         case .rename(let account):
             let oldName = account.name
+            let unique = accounts.filter { $0.name == oldName }.count == 1
             account.name = name
-            for holding in holdings where holding.investmentAccountName == oldName {
+            for holding in holdings where (holding.category == .investment || holding.investmentAccountID != nil) &&
+                (holding.investmentAccountID == account.id ||
+                 (unique && holding.investmentAccountID == nil && holding.investmentAccountName == oldName)) {
                 holding.investmentAccountName = name
+                holding.investmentAccountID = account.id
             }
         }
-        try? context.save()
+        do { try context.save() }
+        catch { context.rollback(); issue = error.localizedDescription }
         alertMode = nil
         isShowingAlert = false
     }
 
     private func deleteAccount() {
         guard let account = deleteTarget else { return }
-        for holding in holdings where holding.investmentAccountName == account.name {
-            holding.investmentAccountName = ""
+        guard !holdings.contains(where: {
+            $0.investmentAccountID == account.id ||
+            ($0.category == .investment && $0.investmentAccountID == nil && $0.investmentAccountName == account.name)
+        }) else {
+            issue = "该账户仍有关联持仓或券商现金，无法删除。请先核对明细及归档记录。"
+            return
         }
-        context.delete(account)
-        try? context.save()
+        do {
+            let key = GroupScope(category: .investment, investmentAccountID: account.id).key
+            guard try !context.fetch(FetchDescriptor<AssetGroup>()).contains(where: { $0.scopeKey == key }) else {
+                issue = "该账户仍有分组，请先删除空分组。"
+                return
+            }
+            context.delete(account)
+            try context.save()
+        } catch {
+            context.rollback()
+            issue = error.localizedDescription
+        }
         deleteTarget = nil
         isShowingDelete = false
     }

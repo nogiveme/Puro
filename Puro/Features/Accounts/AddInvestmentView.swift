@@ -17,21 +17,28 @@ struct AddInvestmentView: View {
 
     @State private var query = ""
     @State private var accountName: String
+    @State private var accountID: UUID?
+    @State private var groupID: UUID?
     @State private var searchModel = InstrumentSearchModel()
     @State private var errorMessage: String?
     @State private var isAdding = false
     @FocusState private var searchFocused: Bool
 
-    init(initialAccountName: String, onAdded: ((AssetAccount) -> Void)? = nil) {
+    init(initialAccountName: String, initialAccountID: UUID? = nil, initialGroupID: UUID? = nil,
+         onAdded: ((AssetAccount) -> Void)? = nil) {
         self.initialAccountName = initialAccountName
         self.onAdded = onAdded
         _accountName = State(initialValue: initialAccountName)
+        _accountID = State(initialValue: initialAccountID)
+        _groupID = State(initialValue: initialGroupID)
     }
 
     var body: some View {
         VStack(spacing: 14) {
             header
             accountRow
+            ScopedGroupPicker(scope: GroupScope(category: .investment, investmentAccountID: accountID),
+                              selection: $groupID)
             searchField
 
             if let errorMessage {
@@ -49,6 +56,10 @@ struct AddInvestmentView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .appScreenBackground()
         .onAppear {
+            if accountID == nil, !accountName.isEmpty {
+                let matches = investmentAccounts.filter { $0.name == accountName }
+                if matches.count == 1 { accountID = matches[0].id }
+            }
             searchFocused = true
         }
         .task(id: query) { [model = searchModel, query] in
@@ -83,9 +94,17 @@ struct AddInvestmentView: View {
                 .foregroundStyle(Color.appSecondaryText)
 
             Menu {
-                Button("默认账户") { accountName = "" }
+                Button("默认账户") {
+                    if accountID != nil { groupID = nil }
+                    accountName = ""
+                    accountID = nil
+                }
                 ForEach(investmentAccounts) { account in
-                    Button(account.name) { accountName = account.name }
+                    Button(account.name) {
+                        if accountID != account.id { groupID = nil }
+                        accountName = account.name
+                        accountID = account.id
+                    }
                 }
             } label: {
                 HStack(spacing: 4) {
@@ -238,7 +257,7 @@ struct AddInvestmentView: View {
     }
 
     private func priceText(for suggestion: InstrumentSuggestion) -> String {
-        guard let price = searchModel.prices[suggestion.code], price > 0 else {
+        guard let price = searchModel.prices[suggestion.id], price > 0 else {
             return "—"
         }
         return money.unitPrice(price, isFund: suggestion.kind == .fund)
@@ -248,12 +267,19 @@ struct AddInvestmentView: View {
 
     private func add(_ suggestion: InstrumentSuggestion) {
         errorMessage = nil
+        let owners = investmentAccounts.filter { $0.id == accountID && $0.name == accountName }
+        guard (accountName.isEmpty && accountID == nil) || owners.count == 1 else {
+            errorMessage = "投资账户已变化或重名，请重新选择"
+            return
+        }
 
         let duplicate = allAccounts.contains {
             !$0.isArchived
                 && $0.category == .investment
                 && $0.ticker == suggestion.code
-                && $0.investmentAccountName == accountName
+                && $0.usesExchangeQuotes == (suggestion.kind == .stock)
+                && ($0.investmentAccountID == nil ? $0.investmentAccountName == accountName :
+                    $0.investmentAccountID == accountID)
         }
         guard !duplicate else {
             errorMessage = "该标的已在当前账户中"
@@ -268,7 +294,7 @@ struct AddInvestmentView: View {
         let created = AssetAccount(
             name: suggestion.name,
             category: .investment,
-            subType: suggestion.kind == .fund ? .fund : .stock,
+            subType: suggestion.kind == .fund || HoldingsMarket.isETF(suggestion.code) ? .fund : .stock,
             ticker: suggestion.code,
             symbolName: suggestion.kind == .fund ? "chart.pie.fill" : "chart.line.uptrend.xyaxis",
             brandHex: AssetCategory.investment.defaultBrandHex,
@@ -279,7 +305,10 @@ struct AddInvestmentView: View {
             investmentAccountName: accountName
         )
 
+        created.investmentAccountID = owners.first?.id
+        created.isExchangeTradedFund = suggestion.kind == .stock && HoldingsMarket.isETF(suggestion.code)
         do {
+            try AssetOrganization.assignGroup(groupID, to: created, in: context)
             try LedgerEngine.createAccount(created, context: context)
             onAdded?(created)
             dismiss()
