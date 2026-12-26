@@ -1,8 +1,92 @@
 import Foundation
 
+enum AppCurrency: String, CaseIterable, Identifiable, Sendable {
+    case cny = "CNY", usd = "USD", hkd = "HKD", eur = "EUR"
+    case jpy = "JPY", gbp = "GBP", sgd = "SGD", aud = "AUD"
+    case cad = "CAD", krw = "KRW", chf = "CHF", twd = "TWD"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .cny: "人民币"
+        case .usd: "美元"
+        case .hkd: "港币"
+        case .eur: "欧元"
+        case .jpy: "日元"
+        case .gbp: "英镑"
+        case .sgd: "新加坡元"
+        case .aud: "澳元"
+        case .cad: "加元"
+        case .krw: "韩元"
+        case .chf: "瑞士法郎"
+        case .twd: "新台币"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .cny: "¥"
+        case .usd: "$"
+        case .hkd: "HK$"
+        case .eur: "€"
+        case .jpy: "JP¥"
+        case .gbp: "£"
+        case .sgd: "S$"
+        case .aud: "A$"
+        case .cad: "C$"
+        case .krw: "₩"
+        case .chf: "CHF\u{00a0}"
+        case .twd: "NT$"
+        }
+    }
+}
+
+/// 仅换算显示金额。账本、快照、行情和 CSV 始终使用人民币。
+struct DisplayCurrency: Equatable, Sendable {
+    let currency: AppCurrency
+    private let rate: Double
+
+    init(_ preferred: AppCurrency, rate: Double? = nil) {
+        if preferred != .cny, let rate, rate.isFinite, rate > 0 {
+            currency = preferred
+            self.rate = rate
+        } else {
+            currency = .cny
+            self.rate = 1
+        }
+    }
+
+    /// 外币模式下明确标注人民币输入单位。
+    var inputPrefix: String {
+        currency == .cny ? AppCurrency.cny.symbol : AppCurrency.cny.rawValue
+    }
+
+    func amount(_ cny: Double) -> Double {
+        cny * rate
+    }
+
+    func formatted(_ cny: Double, signed: Bool = false, decimals: Bool? = nil) -> String {
+        let value = amount(cny)
+        let showDecimals = decimals ?? (
+            currency != .jpy && currency != .krw && MoneyFormat.hasFraction(value)
+        )
+        return MoneyFormat.currency(value, signed: signed, decimals: showDecimals, symbol: currency.symbol)
+    }
+
+    func unitPrice(_ cny: Double, isFund: Bool) -> String {
+        if isFund {
+            return currency.symbol + String(format: "%.4f", amount(cny))
+        }
+        return formatted(cny, decimals: true)
+    }
+
+    func change(_ cny: Double, percent: Double) -> String {
+        "\(formatted(cny, signed: true)) (\(MoneyFormat.percent(percent)))"
+    }
+}
+
 /// 全部金额与百分比格式化入口。
-///
-/// 每次调用都创建局部 `NumberFormatter`，避免 Swift 6 下全局可变状态的并发告警。
 enum MoneyFormat {
 
     static func hasFraction(_ value: Double) -> Bool {
@@ -10,19 +94,20 @@ enum MoneyFormat {
     }
 
     static func grouped(_ value: Double, decimals: Bool = false) -> String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.usesGroupingSeparator = true
-        formatter.groupingSeparator = ","
-        formatter.decimalSeparator = "."
-        formatter.maximumFractionDigits = decimals ? 2 : 0
-        formatter.minimumFractionDigits = decimals ? 2 : 0
-        return formatter.string(from: NSNumber(value: value)) ?? "0"
+        value.formatted(
+            .number.locale(Locale(identifier: "zh_CN"))
+                .grouping(.automatic)
+                .precision(.fractionLength(decimals ? 2 : 0))
+        )
     }
 
     /// ¥428,650 / +¥1,580 / -¥27,000
-    static func currency(_ value: Double, signed: Bool = false, decimals: Bool = false) -> String {
+    static func currency(
+        _ value: Double,
+        signed: Bool = false,
+        decimals: Bool = false,
+        symbol: String = AppCurrency.cny.symbol
+    ) -> String {
         let magnitude = grouped(abs(value), decimals: decimals)
         let sign: String
         if value < 0 {
@@ -32,7 +117,7 @@ enum MoneyFormat {
         } else {
             sign = ""
         }
-        return "\(sign)¥\(magnitude)"
+        return "\(sign)\(symbol)\(magnitude)"
     }
 
     /// +0.37% / -0.38% / +8.7%

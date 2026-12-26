@@ -19,4 +19,4 @@ print(name, "iOS", ".".join(map(str, version)), file=sys.stderr)
 print(udid)
 ')
 xcodebuild test -project Puro.xcodeproj -scheme Puro -configuration Debug \
-  -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO
+  -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO "$@"

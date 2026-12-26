@@ -4,11 +4,13 @@ struct TreemapEntry: Identifiable {
     let id: String
     let label: String
     let amount: Double
-    let palette: AccentTheme
+    let colors: AssetColors
 }
 
 /// 按面积比例铺满矩形的色块图（squarified treemap，纯函数便于单测）。
 struct TreemapView: View {
+    @Environment(\.displayCurrency) private var money
+    @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
     let entries: [TreemapEntry]
     var onSelect: ((TreemapEntry) -> Void)?
 
@@ -47,17 +49,17 @@ struct TreemapView: View {
         } label: {
             VStack(alignment: .leading, spacing: 3) {
                 Text(block.entry.label)
-                    .font(.system(size: 12, weight: .semibold))
-                Text(MoneyFormat.currency(block.entry.amount))
-                    .font(.appNumber(15, weight: .bold))
+                    .appFont(12, weight: .semibold)
+                Text(amountsHidden ? "\(money.currency.symbol)••••" : money.formatted(block.entry.amount))
+                    .appNumber(15, weight: .bold)
             }
-            .foregroundStyle(block.entry.palette == .iris ? Color.white : Color(hex: 0x22232B))
+            .foregroundStyle(block.entry.colors.onTile)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
             .padding(10)
             .frame(width: width, height: height, alignment: .topLeading)
             .background(
-                block.entry.palette.swatch,
+                block.entry.colors.tile,
                 in: RoundedRectangle(cornerRadius: 14, style: .continuous)
             )
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))

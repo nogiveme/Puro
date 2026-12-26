@@ -4,6 +4,7 @@ import SwiftData
 /// 自定义分组管理（Phase 4）。
 struct GroupsView: View {
     @Environment(\.modelContext) private var context
+    @Environment(\.appAccent) private var accent
     @Query(sort: \AssetGroup.sortOrder) private var groups: [AssetGroup]
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
 
@@ -12,8 +13,6 @@ struct GroupsView: View {
     @State private var isShowingAlert = false
     @State private var deleteTarget: AssetGroup?
     @State private var isShowingDelete = false
-
-    private let palette = AccentTheme.allCases.map(\.hex)
 
     enum GroupAlertMode: Identifiable {
         case create
@@ -54,7 +53,7 @@ struct GroupsView: View {
                         }
                         if groups.isEmpty {
                             Text("还没有自定义分组，点右上角 + 新建")
-                                .font(.system(size: 14))
+                                .appFont(14)
                                 .foregroundStyle(Color.appSecondaryText)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 36)
@@ -63,7 +62,7 @@ struct GroupsView: View {
                 }
 
                 Text("分组只做账户标记，不影响净资产统计。长按分组可重命名或删除。")
-                    .font(.system(size: 11))
+                    .appFont(11)
                     .foregroundStyle(Color.appTertiaryText)
                     .multilineTextAlignment(.center)
                     .padding(.top, 4)
@@ -90,7 +89,7 @@ struct GroupsView: View {
                 } label: {
                     Image(systemName: "plus")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(AccentTheme.taupe.color)
+                        .foregroundStyle(accent)
                 }
                 .accessibilityLabel("新建分组")
             }
@@ -124,13 +123,13 @@ struct GroupsView: View {
                 .frame(width: 12, height: 12)
 
             Text(group.name)
-                .font(.system(size: 15, weight: .medium))
+                .appFont(15, weight: .medium)
                 .foregroundStyle(Color.appPrimaryText)
 
             Spacer(minLength: 8)
 
             Text("\(accountCount(for: group)) 个账户")
-                .font(.system(size: 12))
+                .appFont(12)
                 .foregroundStyle(Color.appSecondaryText)
         }
         .padding(.horizontal, 14)
@@ -163,7 +162,7 @@ struct GroupsView: View {
 
         switch mode {
         case .create:
-            let color = palette[groups.count % palette.count]
+            let color = AssetCategory.groupColorHex(at: groups.count)
             let nextOrder = (groups.map(\.sortOrder).max() ?? 0) + 1
             context.insert(AssetGroup(name: name, colorHex: color, sortOrder: nextOrder))
         case .rename(let group):

@@ -6,18 +6,18 @@ struct ContentView: View {
     @State private var router = AppRouter()
     @State private var quoteStore = QuoteStore()
     @State private var refreshController = QuoteRefreshController()
+    @State private var exchangeRates = ExchangeRateStore()
     @State private var privacyManager = PrivacyManager()
     @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage(SettingsKey.appearanceMode) private var appearanceRaw: String = AppearanceMode.system.rawValue
-    @AppStorage(SettingsKey.accentTheme) private var accentRaw: String = AccentTheme.iris.rawValue
+    @Environment(\.dynamicTypeSize) private var systemFontSize
+    @AppStorage(SettingsKey.appearanceMode) private var appearance: AppearanceMode = .system
+    @AppStorage(SettingsKey.accentTheme) private var accentRaw: String?
+    @AppStorage(SettingsKey.fontSize) private var fontSize: AppFontSize = .system
+    @AppStorage(SettingsKey.currencyCode) private var currency: AppCurrency = .cny
 
-    private var appearance: AppearanceMode {
-        AppearanceMode(rawValue: appearanceRaw) ?? .system
-    }
-
-    private var accent: AccentTheme {
-        AccentTheme(rawValue: accentRaw) ?? .iris
+    private var displayCurrency: DisplayCurrency {
+        DisplayCurrency(currency, rate: exchangeRates.rate(for: currency)?.rate)
     }
 
     var body: some View {
@@ -39,16 +39,23 @@ struct ContentView: View {
         .environment(quoteStore)
         .environment(privacyManager)
         .environment(refreshController)
-        .environment(\.appAccent, accent.color)
-        .tint(accent.color)
-        .preferredColorScheme(appearance.colorScheme)
-        .environment(\.locale, Locale(identifier: "zh_CN"))
         .sheet(item: $router.quickAction) { mode in
             QuickActionSheet(initialMode: mode)
                 .presentationDetents([.fraction(0.9), .large])
                 .presentationDragIndicator(.hidden)
                 .presentationCornerRadius(Theme.Radius.sheet)
                 .presentationBackground(Color.appBackground)
+        }
+        .environment(exchangeRates)
+        .environment(\.displayCurrency, displayCurrency)
+        .dynamicTypeSize(fontSize.resolved(system: systemFontSize))
+        .appTheme(.stored(accentRaw))
+        .preferredColorScheme(appearance.colorScheme)
+        .environment(\.locale, Locale(identifier: "zh_CN"))
+        .task(id: scenePhase == .active ? currency : nil) {
+            if scenePhase == .active {
+                await exchangeRates.refresh(for: currency)
+            }
         }
         .onAppear {
             refreshController.attach(quoteStore: quoteStore, context: modelContext)

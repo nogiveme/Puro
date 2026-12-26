@@ -45,17 +45,25 @@ enum AssetCategory: String, CaseIterable, Codable, Sendable, Identifiable {
 
     var isLiability: Bool { self == .liability }
 
-    var palette: AccentTheme {
+    /// 写入账户和 CSV 导入记录的品牌色，保持旧版取值。
+    var defaultBrandHex: String {
         switch self {
-        case .investment: .iris
-        case .liquid: .coral
-        case .fixed: .sand
-        case .receivable: .ivory
-        case .liability: .taupe
+        case .investment: "#556DEA"
+        case .liquid: "#FD8D6A"
+        case .fixed: "#E6DAAE"
+        case .receivable: "#F4F5EB"
+        case .liability: "#A99E8E"
         }
     }
 
-    var tint: Color { palette.swatch }
+    /// 新建分组沿用原五色顺序，独立于可选主题。
+    private static let groupColors = [
+        AssetCategory.investment, .liquid, .fixed, .receivable, .liability
+    ].map(\.defaultBrandHex)
+
+    static func groupColorHex(at index: Int) -> String {
+        groupColors[index % groupColors.count]
+    }
 }
 
 // MARK: - InvestmentSubType
@@ -182,7 +190,32 @@ enum AppearanceMode: String, CaseIterable, Codable, Sendable, Identifiable {
     }
 }
 
+enum AppFontSize: String, CaseIterable, Sendable {
+    case system, small, standard, large, extraLarge
+
+    var title: String {
+        switch self {
+        case .system: "跟随系统"
+        case .small: "小"
+        case .standard: "标准"
+        case .large: "大"
+        case .extraLarge: "特大"
+        }
+    }
+
+    func resolved(system: DynamicTypeSize) -> DynamicTypeSize {
+        switch self {
+        case .system: system
+        case .small: .small
+        case .standard: .large
+        case .large: .xLarge
+        case .extraLarge: .xxxLarge
+        }
+    }
+}
+
 enum AccentTheme: String, CaseIterable, Codable, Sendable, Identifiable {
+    case graphite
     // 保留旧设置的存储键。
     case iris = "purple"
     case coral = "orange"
@@ -192,8 +225,13 @@ enum AccentTheme: String, CaseIterable, Codable, Sendable, Identifiable {
 
     var id: String { rawValue }
 
+    static func stored(_ raw: String?) -> AccentTheme {
+        raw.flatMap(AccentTheme.init(rawValue:)) ?? .graphite
+    }
+
     var title: String {
         switch self {
+        case .graphite: "石墨灰"
         case .iris: "鸢尾蓝"
         case .coral: "珊瑚橙"
         case .sand: "浅沙金"
@@ -202,22 +240,25 @@ enum AccentTheme: String, CaseIterable, Codable, Sendable, Identifiable {
         }
     }
 
-    var hex: String {
+    var swatch: Color {
         switch self {
-        case .iris: "#556DEA"
-        case .coral: "#FD8D6A"
-        case .sand: "#E6DAAE"
-        case .ivory: "#F4F5EB"
-        case .taupe: "#A99E8E"
+        case .graphite: Color(light: 0x252628, dark: 0xE5E5E6)
+        case .iris: Color(hex: 0x556DEA)
+        case .coral: Color(hex: 0xFD8D6A)
+        case .sand: Color(hex: 0xE6DAAE)
+        case .ivory: Color(hex: 0xF4F5EB)
+        case .taupe: Color(hex: 0xA99E8E)
         }
     }
 
-    var swatch: Color { Color(hexString: hex) }
+    var onAccent: Color {
+        self == .graphite ? Color(light: 0xFFFFFF, dark: 0x1B1C1E) : .white
+    }
 
-    // 浅色样本用于色块，文字与白字按钮使用同色系深色。
+    // 旧主题继续使用原有的按钮配色。
     var color: Color {
         switch self {
-        case .iris: swatch
+        case .graphite, .iris: swatch
         case .coral: Color(hex: 0xAF4930)
         case .sand: Color(hex: 0x806629)
         case .ivory: Color(hex: 0x63694B)
@@ -251,6 +292,7 @@ enum RecurringFrequency: String, CaseIterable, Codable, Sendable, Identifiable {
 enum SettingsKey {
     static let appearanceMode = "puro.appearanceMode"
     static let accentTheme = "puro.accentTheme"
+    static let fontSize = "puro.fontSize"
     static let amountsHidden = "puro.amountsHidden"
     static let currencyCode = "puro.currencyCode"
     static let privacyLockEnabled = "puro.privacyLockEnabled"

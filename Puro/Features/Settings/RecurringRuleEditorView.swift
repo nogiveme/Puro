@@ -14,6 +14,7 @@ struct RecurringRuleEditorView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appAccent) private var accent
+    @Environment(\.displayCurrency) private var money
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
 
     @State private var title: String
@@ -48,7 +49,7 @@ struct RecurringRuleEditorView: View {
                     scheduleCard
                     if let errorMessage {
                         Text(errorMessage)
-                            .font(.system(size: 12))
+                            .appFont(12)
                             .foregroundStyle(Color.appNegative)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -85,7 +86,7 @@ struct RecurringRuleEditorView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("收支类型")
-                    .font(.system(size: 11))
+                    .appFont(11)
                     .foregroundStyle(Color.appSecondaryText)
                 Picker("收支类型", selection: $isIncome) {
                     Text("收入").tag(true)
@@ -96,22 +97,24 @@ struct RecurringRuleEditorView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("金额")
-                    .font(.system(size: 11))
+                    .appFont(11)
                     .foregroundStyle(Color.appSecondaryText)
                 HStack(spacing: 4) {
-                    Text("¥")
-                        .font(.system(size: 15, weight: .medium))
+                    Text(money.inputPrefix)
+                        .appFont(15, weight: .medium)
                         .foregroundStyle(Color.appSecondaryText)
                     TextField("0", text: $amountText)
+                        .accessibilityLabel("金额，人民币")
                         .keyboardType(.decimalPad)
-                        .font(.appNumber(17, weight: .semibold))
+                        .appNumber(17, weight: .semibold)
                         .foregroundStyle(Color.appPrimaryText)
                 }
+                ConvertedAmountHint(cny: parsedAmount)
             }
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("分类")
-                    .font(.system(size: 11))
+                    .appFont(11)
                     .foregroundStyle(Color.appSecondaryText)
                 Picker("分类", selection: $category) {
                     ForEach(AssetCategory.allCases.filter { !$0.isLiability }) { item in
@@ -125,7 +128,7 @@ struct RecurringRuleEditorView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("关联账户")
-                    .font(.system(size: 11))
+                    .appFont(11)
                     .foregroundStyle(Color.appSecondaryText)
                 Menu {
                     Button("按分类自动选择") { accountName = "" }
@@ -135,7 +138,7 @@ struct RecurringRuleEditorView: View {
                 } label: {
                     HStack {
                         Text(accountName.isEmpty ? "按分类自动选择" : accountName)
-                            .font(.system(size: 15))
+                            .appFont(15)
                             .foregroundStyle(Color.appPrimaryText)
                         Spacer()
                         Image(systemName: "chevron.up.chevron.down")
@@ -153,7 +156,7 @@ struct RecurringRuleEditorView: View {
         VStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("执行周期")
-                    .font(.system(size: 11))
+                    .appFont(11)
                     .foregroundStyle(Color.appSecondaryText)
                 Picker("执行周期", selection: $frequency) {
                     ForEach(RecurringFrequency.allCases) { item in
@@ -169,11 +172,11 @@ struct RecurringRuleEditorView: View {
                 Stepper(value: $dayOfMonth, in: 1...28) {
                     HStack {
                         Text("每月执行日")
-                            .font(.system(size: 14))
+                            .appFont(14)
                             .foregroundStyle(Color.appPrimaryText)
                         Spacer()
                         Text("\(dayOfMonth) 日")
-                            .font(.appNumber(14, weight: .semibold))
+                            .appNumber(14, weight: .semibold)
                             .foregroundStyle(Color.appSecondaryText)
                     }
                 }
@@ -181,7 +184,7 @@ struct RecurringRuleEditorView: View {
 
             HStack {
                 Text("启用规则")
-                    .font(.system(size: 14))
+                    .appFont(14)
                     .foregroundStyle(Color.appPrimaryText)
                 Spacer()
                 Toggle("启用规则", isOn: $isEnabled)
@@ -206,14 +209,21 @@ struct RecurringRuleEditorView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .font(.system(size: 11))
+                .appFont(11)
                 .foregroundStyle(Color.appSecondaryText)
             TextField(placeholder, text: text)
-                .font(.system(size: 16))
+                .appFont(16)
                 .foregroundStyle(Color.appPrimaryText)
                 .autocorrectionDisabled()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var parsedAmount: Double? {
+        let cleaned = amountText
+            .replacingOccurrences(of: ",", with: "")
+            .trimmingCharacters(in: .whitespaces)
+        return Double(cleaned)
     }
 
     private func save() {
@@ -223,10 +233,7 @@ struct RecurringRuleEditorView: View {
             errorMessage = "请输入规则名称"
             return
         }
-        let cleaned = amountText
-            .replacingOccurrences(of: ",", with: "")
-            .trimmingCharacters(in: .whitespaces)
-        guard let value = Double(cleaned), value > 0 else {
+        guard let value = parsedAmount, value > 0 else {
             errorMessage = "请输入大于 0 的金额"
             return
         }
@@ -281,6 +288,5 @@ struct RecurringRuleEditorView: View {
 
 #Preview {
     RecurringRuleEditorView(rule: nil)
-        .environment(\.appAccent, AccentTheme.iris.color)
         .modelContainer(PreviewSeeder.previewContainer())
 }

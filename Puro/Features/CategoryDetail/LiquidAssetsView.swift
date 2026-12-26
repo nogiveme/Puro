@@ -5,6 +5,8 @@ import Foundation
 /// 屏 3：流动资金明细。
 struct LiquidAssetsView: View {
     @Environment(AppRouter.self) private var router
+    @Environment(\.appAccent) private var accent
+    @Environment(\.appOnAccent) private var onAccent
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
     @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
 
@@ -28,15 +30,13 @@ struct LiquidAssetsView: View {
         liquidAccounts.reduce(0) { $0 + $1.balance }
     }
 
-    private var tint: Color { AssetCategory.liquid.palette.color }
-
     var body: some View {
         ScrollView {
             VStack(spacing: 18) {
                 VStack(spacing: 6) {
                     AmountText(value: total, size: 40, hidden: amountsHidden)
                     Text("流动资产总计")
-                        .font(.system(size: 13))
+                        .appFont(13)
                         .foregroundStyle(Color.appSecondaryText)
                 }
                 .frame(maxWidth: .infinity)
@@ -85,7 +85,7 @@ struct LiquidAssetsView: View {
                 } label: {
                     Image(systemName: "plus")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(tint)
+                        .foregroundStyle(accent)
                 }
                 .accessibilityLabel("新增账户")
 
@@ -97,7 +97,7 @@ struct LiquidAssetsView: View {
                 } label: {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(tint)
+                        .foregroundStyle(accent)
                 }
                 .accessibilityLabel("搜索账户")
             }
@@ -126,20 +126,19 @@ struct LiquidAssetsView: View {
             }
             .frame(width: 34, height: 34)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(account.name)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(Color.appPrimaryText)
-                if !account.institution.isEmpty {
-                    Text(account.institution)
-                        .font(.system(size: 11))
-                        .foregroundStyle(Color.appSecondaryText)
-                }
-            }
-
-            Spacer(minLength: 8)
-
-            AmountText(value: account.balance, size: 16, weight: .semibold, hidden: amountsHidden)
+            ValueRow(
+                label: VStack(alignment: .leading, spacing: 2) {
+                    Text(account.name)
+                        .appFont(15, weight: .medium)
+                        .foregroundStyle(Color.appPrimaryText)
+                    if !account.institution.isEmpty {
+                        Text(account.institution)
+                            .appFont(11)
+                            .foregroundStyle(Color.appSecondaryText)
+                    }
+                },
+                value: AmountText(value: account.balance, size: 16, weight: .semibold, hidden: amountsHidden)
+            )
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
@@ -152,7 +151,7 @@ struct LiquidAssetsView: View {
                 .font(.system(size: 22))
                 .foregroundStyle(Color.appTertiaryText)
             Text("没有匹配的账户")
-                .font(.system(size: 14))
+                .appFont(14)
                 .foregroundStyle(Color.appSecondaryText)
         }
         .frame(maxWidth: .infinity)
@@ -165,7 +164,8 @@ struct LiquidAssetsView: View {
                 .font(.system(size: 14))
                 .foregroundStyle(Color.appSecondaryText)
             TextField("搜索账户", text: $searchText)
-                .font(.system(size: 15))
+                .appFont(15)
+                .foregroundStyle(Color.appPrimaryText)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
             if !searchText.isEmpty {
@@ -180,7 +180,7 @@ struct LiquidAssetsView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(Color.appCard, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Color.appElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     // MARK: Footer
@@ -191,11 +191,11 @@ struct LiquidAssetsView: View {
                 router.presentQuickAction(.updateBalance)
             } label: {
                 Text("更新余额")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .appFont(16, weight: .semibold)
+                    .foregroundStyle(onAccent)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 50)
-                    .background(tint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .frame(minHeight: 50)
+                    .background(accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             .buttonStyle(.plain)
 
@@ -203,12 +203,12 @@ struct LiquidAssetsView: View {
                 router.presentQuickAction(.transfer)
             } label: {
                 Text("账户转账")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(tint)
+                    .appFont(16, weight: .semibold)
+                    .foregroundStyle(accent)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 50)
+                    .frame(minHeight: 50)
                     .background(
-                        tint.opacity(0.12),
+                        accent.opacity(0.12),
                         in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                     )
             }

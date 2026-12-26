@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 
 /// 抓手和图表共用同一个位移，拖动只改变位置，不改变矩形图的布局尺寸。
 struct AllocationDrawer: View {
@@ -23,7 +24,6 @@ struct AllocationDrawer: View {
             let offset = min(travel, max(0, (isExpanded ? 0 : travel) + translation))
             ZStack(alignment: .bottom) {
                 Color.black.opacity(0.24 * Double(1 - offset / travel))
-                    .ignoresSafeArea()
                     .allowsHitTesting(isExpanded)
                     .onTapGesture { settle(false) }
                     .accessibilityHidden(true)
@@ -50,18 +50,17 @@ struct AllocationDrawer: View {
                     .allowsHitTesting(isExpanded)
                 }
                 .frame(height: height)
+                // 只裁剪内容，保持图表尺寸不变，让抽屉背景一直延伸到屏幕底边。
+                .frame(height: height - offset, alignment: .top)
+                .clipped()
                 .background(
                     UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24)
                         .fill(Color.appCard)
                         .shadow(color: .black.opacity(0.08), radius: 14, y: -2)
+                        .ignoresSafeArea(.container, edges: .bottom)
                 )
-                .offset(y: offset)
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .bottom)
-            .clipped()
-            .background(alignment: .bottom) {
-                Color.appCard.frame(height: 1).ignoresSafeArea(edges: .bottom)
-            }
         }
         .accessibilityAction(.escape) { settle(false) }
     }
@@ -70,7 +69,7 @@ struct AllocationDrawer: View {
         VStack(spacing: 9) {
             Capsule().fill(Color.appTertiaryText.opacity(0.6)).frame(width: 36, height: 4)
             Text("资产分配")
-                .font(.system(size: 14, weight: .medium))
+                .appFont(14, weight: .medium)
                 .foregroundStyle(Color.appSecondaryText)
             if !segments.isEmpty {
                 GeometryReader { proxy in
@@ -116,4 +115,12 @@ struct AllocationDrawer: View {
             isExpanded = expanded
         }
     }
+}
+
+#Preview("资产分配 · 空账本") {
+    @Previewable @State var expanded = false
+    AllocationDrawer(isExpanded: $expanded, segments: [])
+        .appScreenBackground()
+        .environment(AppRouter())
+        .modelContainer(for: AssetAccount.self, inMemory: true)
 }

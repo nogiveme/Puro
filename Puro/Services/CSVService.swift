@@ -170,7 +170,7 @@ enum CSVService {
                 ticker: row.ticker,
                 institution: row.institution,
                 symbolName: symbolName(for: row),
-                brandHex: brandHex(for: row.category),
+                brandHex: row.category.defaultBrandHex,
                 balance: row.balance,
                 costBasis: row.costBasis,
                 shares: row.shares,
@@ -197,9 +197,5 @@ enum CSVService {
             return row.subType == .fund ? "chart.pie.fill" : "chart.line.uptrend.xyaxis"
         }
         return row.category.symbolName
-    }
-
-    private static func brandHex(for category: AssetCategory) -> String {
-        category.palette.hex
     }
 }

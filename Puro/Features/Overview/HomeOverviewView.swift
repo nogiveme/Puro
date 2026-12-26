@@ -6,13 +6,21 @@ struct HomeOverviewView: View {
     @Environment(AppRouter.self) private var router
     @Environment(QuoteStore.self) private var quoteStore
     @Environment(QuoteRefreshController.self) private var refreshController
+    @Environment(ExchangeRateStore.self) private var exchangeRates
+    @Environment(\.displayCurrency) private var money
     @Environment(\.appAccent) private var accent
+    @Environment(\.appOnAccent) private var onAccent
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
     @Query(sort: \DailySnapshot.day) private var snapshots: [DailySnapshot]
     @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
     @AppStorage(SettingsKey.redUpGreenDown) private var redUpGreenDown = false
-    @State private var showAllocation = false
+    @AppStorage(SettingsKey.currencyCode) private var currency: AppCurrency = .cny
+    @State private var showAllocation: Bool
     @State private var newAccount: AccountEditorTarget?
+
+    init(showAllocation: Bool = false) {
+        _showAllocation = State(initialValue: showAllocation)
+    }
 
     private var activeAccounts: [AssetAccount] {
         accounts.filter { !$0.isArchived }
@@ -40,8 +48,10 @@ struct HomeOverviewView: View {
             .padding(.bottom, 32)
         }
         .scrollIndicators(.hidden)
-        .refreshable { [controller = refreshController] in
+        .refreshable { [controller = refreshController, exchangeRates, currency] in
+            async let rates: Void = exchangeRates.refresh(for: currency, force: true)
             await controller.refresh()
+            await rates
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Color.clear.frame(height: AllocationDrawer.handleHeight)
@@ -64,7 +74,7 @@ struct HomeOverviewView: View {
     private var header: some View {
         HStack(spacing: 8) {
             Text("净资产")
-                .font(.system(size: 28, weight: .bold))
+                .appFont(28, weight: .bold)
                 .foregroundStyle(Color.appPrimaryText)
 
             Button {
@@ -113,7 +123,7 @@ struct HomeOverviewView: View {
     private var addIcon: some View {
         Image(systemName: "plus")
             .font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(onAccent)
             .frame(width: 34, height: 34)
             .background(accent, in: Circle())
     }
@@ -131,8 +141,17 @@ struct HomeOverviewView: View {
             .buttonStyle(.plain)
             .accessibilityHint("查看净资产走势")
 
-            if hasHistory {
-                ChangeChip(text: summary.dayChangeText, tint: changeTint)
+            if hasHistory && !amountsHidden {
+                ChangeChip(
+                    text: money.change(summary.dayChange, percent: summary.dayChangePercent),
+                    tint: changeTint
+                )
+            }
+            if currency != .cny && exchangeRates.refreshFailed {
+                Text(exchangeRates.rate(for: currency).map { "汇率更新失败，沿用 \($0.date) 的汇率" }
+                    ?? "未获取到 \(currency.rawValue) 汇率，暂以人民币显示")
+                    .font(.caption)
+                    .foregroundStyle(Color.appSecondaryText)
             }
         }
     }
@@ -163,7 +182,7 @@ struct HomeOverviewView: View {
             guard totals.total(for: category) > 0 else { return nil }
             return AllocationDrawer.Segment(
                 id: category.rawValue,
-                color: category.tint,
+                color: category.colors.stripe,
                 value: totals.total(for: category)
             )
         }
@@ -177,5 +196,6 @@ struct HomeOverviewView: View {
     .environment(AppRouter())
     .environment(QuoteStore())
     .environment(QuoteRefreshController())
+    .environment(ExchangeRateStore())
     .modelContainer(PreviewSeeder.previewContainer())
 }

@@ -5,6 +5,7 @@ import SwiftData
 struct InvestmentAccountsView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.appAccent) private var accent
     @Query(sort: \InvestmentAccount.sortOrder) private var accounts: [InvestmentAccount]
     @Query(sort: \AssetAccount.sortOrder) private var holdings: [AssetAccount]
 
@@ -54,7 +55,7 @@ struct InvestmentAccountsView: View {
                             }
                             if accounts.isEmpty {
                                 Text("还没有投资账户，点右上角 + 新建；不建也行，持仓默认归入默认账户")
-                                    .font(.system(size: 13))
+                                    .appFont(13)
                                     .foregroundStyle(Color.appSecondaryText)
                                     .multilineTextAlignment(.center)
                                     .frame(maxWidth: .infinity)
@@ -65,7 +66,7 @@ struct InvestmentAccountsView: View {
                     }
 
                     Text("默认账户显示全部持仓；删除账户后，其持仓会回到默认账户。")
-                        .font(.system(size: 11))
+                        .appFont(11)
                         .foregroundStyle(Color.appTertiaryText)
                         .multilineTextAlignment(.center)
                         .padding(.top, 4)
@@ -92,7 +93,7 @@ struct InvestmentAccountsView: View {
                     } label: {
                         Image(systemName: "plus")
                             .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(AccentTheme.iris.color)
+                            .foregroundStyle(accent)
                     }
                     .accessibilityLabel("新建投资账户")
                 }
@@ -120,21 +121,21 @@ struct InvestmentAccountsView: View {
         HStack(spacing: 12) {
             ZStack {
                 Circle()
-                    .fill(AccentTheme.iris.color.opacity(0.14))
+                    .fill(accent.opacity(0.14))
                 Image(systemName: "building.columns.fill")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(AccentTheme.iris.color)
+                    .foregroundStyle(accent)
             }
             .frame(width: 32, height: 32)
 
             Text(account.name)
-                .font(.system(size: 15, weight: .medium))
+                .appFont(15, weight: .medium)
                 .foregroundStyle(Color.appPrimaryText)
 
             Spacer(minLength: 8)
 
             Text("\(holdingCount(for: account)) 个持仓")
-                .font(.system(size: 12))
+                .appFont(12)
                 .foregroundStyle(Color.appSecondaryText)
         }
         .padding(.horizontal, 14)

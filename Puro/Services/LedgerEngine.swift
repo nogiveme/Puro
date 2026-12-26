@@ -29,10 +29,6 @@ struct PortfolioSummary: Sendable {
     func share(for category: AssetCategory) -> Double {
         shares.first { $0.category == category }?.share ?? 0
     }
-
-    var dayChangeText: String {
-        "\(MoneyFormat.currency(dayChange, signed: true)) (\(MoneyFormat.percent(dayChangePercent)))"
-    }
 }
 
 // MARK: - Errors

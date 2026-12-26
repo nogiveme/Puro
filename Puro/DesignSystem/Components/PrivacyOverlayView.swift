@@ -5,6 +5,7 @@ struct PrivacyOverlayView: View {
     let manager: PrivacyManager
 
     @Environment(\.appAccent) private var accent
+    @Environment(\.appOnAccent) private var onAccent
 
     var body: some View {
         ZStack {
@@ -23,17 +24,17 @@ struct PrivacyOverlayView: View {
                 }
 
                 Text("Puro 已锁定")
-                    .font(.system(size: 20, weight: .semibold))
+                    .appFont(20, weight: .semibold)
                     .foregroundStyle(Color.appPrimaryText)
                     .padding(.top, 4)
 
                 Text("资产数据已隐藏")
-                    .font(.system(size: 13))
+                    .appFont(13)
                     .foregroundStyle(Color.appSecondaryText)
 
                 if let error = manager.lastError {
                     Text(error)
-                        .font(.system(size: 12))
+                        .appFont(12)
                         .foregroundStyle(Color.appNegative)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 32)
@@ -45,14 +46,14 @@ struct PrivacyOverlayView: View {
                     HStack(spacing: 8) {
                         if manager.isAuthenticating {
                             ProgressView()
-                                .tint(.white)
+                                .tint(onAccent)
                         }
                         Text(manager.isAuthenticating ? "验证中…" : "解锁 Puro")
                     }
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .appFont(16, weight: .semibold)
+                    .foregroundStyle(onAccent)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 50)
+                    .frame(minHeight: 50)
                     .background(accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 .buttonStyle(.plain)
@@ -73,5 +74,4 @@ struct PrivacyOverlayView: View {
             authenticator: { true }
         )
     )
-    .environment(\.appAccent, AccentTheme.iris.color)
 }

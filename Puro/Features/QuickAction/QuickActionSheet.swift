@@ -7,6 +7,8 @@ struct QuickActionSheet: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appAccent) private var accent
+    @Environment(\.appOnAccent) private var onAccent
+    @Environment(\.displayCurrency) private var money
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
 
     @State private var mode: QuickActionMode
@@ -61,7 +63,7 @@ struct QuickActionSheet: View {
 
                     if let errorMessage {
                         Text(errorMessage)
-                            .font(.system(size: 12))
+                            .appFont(12)
                             .foregroundStyle(Color.appNegative)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -89,7 +91,7 @@ struct QuickActionSheet: View {
                 Button {
                     accountID = account.id
                 } label: {
-                    Text("\(account.name)  \(MoneyFormat.currency(account.balance))")
+                    Text("\(account.name)  \(money.formatted(account.balance))")
                 }
             }
         } label: {
@@ -104,16 +106,18 @@ struct QuickActionSheet: View {
                     )
 
                 Text(selectedAccount?.name ?? "选择账户")
-                    .font(.system(size: 15, weight: .medium))
+                    .appFont(15, weight: .medium)
                     .foregroundStyle(Color.appPrimaryText)
                     .lineLimit(1)
 
                 Spacer(minLength: 8)
 
                 if let account = selectedAccount {
-                    Text(MoneyFormat.currency(account.balance))
-                        .font(.appNumber(15, weight: .semibold))
+                    Text(money.formatted(account.balance))
+                        .appNumber(15, weight: .semibold)
                         .foregroundStyle(Color.appPrimaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
 
                 Image(systemName: "chevron.down")
@@ -133,27 +137,29 @@ struct QuickActionSheet: View {
                 Button {
                     selection.wrappedValue = item.id
                 } label: {
-                    Text("\(item.name)  \(MoneyFormat.currency(item.balance))")
+                    Text("\(item.name)  \(money.formatted(item.balance))")
                 }
             }
         } label: {
             HStack(spacing: 12) {
                 Text(title)
-                    .font(.system(size: 13))
+                    .appFont(13)
                     .foregroundStyle(Color.appSecondaryText)
-                    .frame(width: 32, alignment: .leading)
+                    .fixedSize(horizontal: true, vertical: false)
 
                 Text(account?.name ?? "选择账户")
-                    .font(.system(size: 15, weight: .medium))
+                    .appFont(15, weight: .medium)
                     .foregroundStyle(Color.appPrimaryText)
                     .lineLimit(1)
 
                 Spacer(minLength: 8)
 
                 if let account {
-                    Text(MoneyFormat.currency(account.balance))
-                        .font(.appNumber(14, weight: .semibold))
+                    Text(money.formatted(account.balance))
+                        .appNumber(14, weight: .semibold)
                         .foregroundStyle(Color.appSecondaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
 
                 Image(systemName: "chevron.down")
@@ -169,18 +175,22 @@ struct QuickActionSheet: View {
     // MARK: Amount
 
     private var amountView: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 2) {
-            Text("¥")
-                .font(.appNumber(24, weight: .semibold))
-                .foregroundStyle(Color.appPrimaryText)
-            Text(displayAmount)
-                .font(.appNumber(40, weight: .bold))
-                .foregroundStyle(Color.appPrimaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            RoundedRectangle(cornerRadius: 1)
-                .fill(accent)
-                .frame(width: 2, height: 36)
+        VStack(spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                Text(money.inputPrefix)
+                    .appNumber(24, weight: .semibold)
+                    .foregroundStyle(Color.appPrimaryText)
+                    .fixedSize()
+                Text(displayAmount)
+                    .appNumber(40, weight: .bold)
+                    .foregroundStyle(Color.appPrimaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.4)
+                RoundedRectangle(cornerRadius: 1)
+                    .fill(accent)
+                    .frame(width: 2, height: 36)
+            }
+            ConvertedAmountHint(cny: amount)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
@@ -202,7 +212,7 @@ struct QuickActionSheet: View {
         if mode == .updateBalance, let account = selectedAccount, amount > 0 {
             let delta = amount - account.balance
             ChangeChip(
-                text: "较上次 \(MoneyFormat.currency(delta, signed: true))",
+                text: "较上次 \(money.formatted(delta, signed: true))",
                 tint: delta >= 0 ? .appPositive : .appNegative
             )
         }
@@ -210,7 +220,7 @@ struct QuickActionSheet: View {
 
     private var noteField: some View {
         TextField("备注（可选）", text: $note)
-            .font(.system(size: 14))
+            .appFont(14)
             .foregroundStyle(Color.appPrimaryText)
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
@@ -222,10 +232,10 @@ struct QuickActionSheet: View {
     private var saveButton: some View {
         Button(action: save) {
             Text(mode == .updateBalance ? "保存更新" : "确认转账")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.white)
+                .appFont(16, weight: .semibold)
+                .foregroundStyle(onAccent)
                 .frame(maxWidth: .infinity)
-                .frame(height: 50)
+                .frame(minHeight: 50)
                 .background(accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)

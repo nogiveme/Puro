@@ -4,26 +4,20 @@ import SwiftUI
 
 /// 统一金额展示，支持隐藏模式（眼睛图标）与正负号。
 struct AmountText: View {
+    @Environment(\.displayCurrency) private var money
     let value: Double
     var size: CGFloat = 44
     var weight: Font.Weight = .bold
     var hidden: Bool = false
     var signed: Bool = false
-    var forceDecimals: Bool?
 
     var body: some View {
-        Text(display)
-            .font(.appNumber(size, weight: weight))
+        Text(hidden ? "\(money.currency.symbol)••••••" : money.formatted(value, signed: signed))
+            .appNumber(size, weight: weight)
             .foregroundStyle(Color.appPrimaryText)
             .lineLimit(1)
-            .minimumScaleFactor(0.6)
+            .minimumScaleFactor(size >= 40 ? 0.4 : 0.6)
             .privacySensitive()
-    }
-
-    private var display: String {
-        if hidden { return "¥••••••" }
-        let decimals = forceDecimals ?? MoneyFormat.hasFraction(value)
-        return MoneyFormat.currency(value, signed: signed, decimals: decimals)
     }
 }
 
@@ -32,11 +26,13 @@ struct AmountText: View {
 struct ChangeChip: View {
     let text: String
     let tint: Color
-    var font: Font = .system(size: 12, weight: .semibold)
+    var size: CGFloat = 12
 
     var body: some View {
         Text(text)
-            .font(font.monospacedDigit())
+            .appNumber(size, weight: .semibold)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
             .foregroundStyle(tint)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
@@ -63,6 +59,28 @@ struct SectionCard<Content: View>: View {
     }
 }
 
+/// 字号放大或金额较长时，将数值放到标题下方，避免截断。
+struct ValueRow<Label: View, Value: View>: View {
+    let label: Label
+    let value: Value
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                label.fixedSize()
+                Spacer(minLength: 0)
+                value.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                label
+                value
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .multilineTextAlignment(.leading)
+    }
+}
+
 // MARK: - Home category card
 
 struct CategoryCard: View {
@@ -73,72 +91,80 @@ struct CategoryCard: View {
     var body: some View {
         HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 2, style: .continuous)
-                .fill(category.tint)
+                .fill(category.colors.stripe)
                 .frame(width: 4, height: 22)
-            Text(category.title)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Color.appPrimaryText)
-                .fixedSize(horizontal: true, vertical: false)
-            Spacer(minLength: 0)
-            HStack(spacing: 4) {
-                if category.isLiability {
-                    Image(systemName: "minus.circle")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Color.appSecondaryText)
-                }
-                AmountText(value: amount, size: 17, weight: .semibold, hidden: hidden)
-            }
+            ValueRow(
+                label: Text(category.title)
+                    .appFont(16, weight: .semibold)
+                    .foregroundStyle(Color.appPrimaryText),
+                value: balance
+            )
         }
         .padding(.horizontal, 16)
+        .padding(.vertical, 10)
         .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
         .appCardStyle(radius: 16)
+    }
+
+    private var balance: some View {
+        HStack(spacing: 4) {
+            if category.isLiability {
+                Image(systemName: "minus.circle")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color.appSecondaryText)
+            }
+            AmountText(value: amount, size: 17, weight: .semibold, hidden: hidden)
+        }
     }
 }
 
 // MARK: - Settings rows
 
 struct SettingsRow<Trailing: View>: View {
+    @Environment(\.appAccent) private var accent
+    @Environment(\.appOnAccent) private var onAccent
     let symbol: String
     let title: String
-    let tint: Color
     private let trailing: Trailing
 
-    init(symbol: String, title: String, tint: Color, @ViewBuilder trailing: () -> Trailing) {
+    init(symbol: String, title: String, @ViewBuilder trailing: () -> Trailing) {
         self.symbol = symbol
         self.title = title
-        self.tint = tint
         self.trailing = trailing()
     }
 
     var body: some View {
         HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(tint)
+                .fill(accent)
                 .frame(width: 30, height: 30)
                 .overlay(
                     Image(systemName: symbol)
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(onAccent)
                 )
 
-            Text(title)
-                .font(.system(size: 15))
+            ValueRow(label: Text(title), value: trailing)
+                .font(.body)
                 .foregroundStyle(Color.appPrimaryText)
-
-            Spacer(minLength: 8)
-
-            trailing
         }
         .padding(.vertical, 11)
         .contentShape(Rectangle())
     }
 }
 
-struct SettingsChevron: View {
+struct SettingsDisclosure: View {
+    var value: String?
+
     var body: some View {
-        Image(systemName: "chevron.right")
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(Color.appTertiaryText)
+        HStack(spacing: 4) {
+            if let value {
+                Text(value).foregroundStyle(Color.appSecondaryText)
+            }
+            Image(systemName: "chevron.right")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.appTertiaryText)
+        }
     }
 }
 
@@ -181,7 +207,7 @@ struct NavigationBackButton: View {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 15, weight: .semibold))
                 Text(label)
-                    .font(.system(size: 16))
+                    .appFont(16)
             }
             .foregroundStyle(Color.appPrimaryText)
         }
@@ -211,12 +237,12 @@ struct SegmentedTabs<Item: Hashable>: View {
                     }
                 } label: {
                     Text(titleProvider(item))
-                        .font(.system(size: 13, weight: .medium))
+                        .appFont(13, weight: .medium)
                         .foregroundStyle(
                             selection == item ? Color.appPrimaryText : Color.appSecondaryText
                         )
                         .frame(maxWidth: .infinity)
-                        .frame(height: 30)
+                        .frame(minHeight: 30)
                         .background(
                             selection == item ? Color.appCard : Color.clear,
                             in: RoundedRectangle(cornerRadius: 8, style: .continuous)

@@ -7,6 +7,7 @@ import Foundation
 struct TrendAndReportView: View {
     @Environment(AppRouter.self) private var router
     @Environment(\.appAccent) private var accent
+    @Environment(\.displayCurrency) private var money
     @Query(sort: \DailySnapshot.day) private var snapshots: [DailySnapshot]
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
     @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
@@ -41,7 +42,7 @@ struct TrendAndReportView: View {
     }
 
     private var yDomain: ClosedRange<Double> {
-        let values = points.map(\.netWorth)
+        let values = points.map { money.amount($0.netWorth) }
         guard let minimum = values.min(), let maximum = values.max() else {
             return 0...1
         }
@@ -101,9 +102,9 @@ struct TrendAndReportView: View {
     private var hero: some View {
         VStack(spacing: 8) {
             AmountText(value: latestNetWorth, size: 40, hidden: amountsHidden)
-            if points.count > 1 {
+            if points.count > 1 && !amountsHidden {
                 ChangeChip(
-                    text: "\(MoneyFormat.currency(rangeChange, signed: true)) (\(MoneyFormat.percent(rangeChangePercent)))",
+                    text: money.change(rangeChange, percent: rangeChangePercent),
                     tint: ChangePalette.tint(for: rangeChange, redUpGreenDown: redUpGreenDown)
                 )
             }
@@ -123,10 +124,10 @@ struct TrendAndReportView: View {
                     }
                 } label: {
                     Text(item.title)
-                        .font(.system(size: 12, weight: .medium))
+                        .appFont(12, weight: .medium)
                         .foregroundStyle(range == item ? accent : Color.appSecondaryText)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 28)
+                        .frame(minHeight: 28)
                         .background(
                             range == item ? accent.opacity(0.16) : Color.appElevated,
                             in: Capsule()
@@ -146,7 +147,7 @@ struct TrendAndReportView: View {
                     ForEach(points, id: \.day) { point in
                         LineMark(
                             x: .value("日期", point.day),
-                            y: .value("净值", point.netWorth)
+                            y: .value("净值", money.amount(point.netWorth))
                         )
                         .interpolationMethod(.monotone)
                         .foregroundStyle(accent)
@@ -160,7 +161,7 @@ struct TrendAndReportView: View {
 
                         PointMark(
                             x: .value("选中", selected.day),
-                            y: .value("净值", selected.netWorth)
+                            y: .value("净值", money.amount(selected.netWorth))
                         )
                         .foregroundStyle(accent)
                         .symbolSize(70)
@@ -182,7 +183,7 @@ struct TrendAndReportView: View {
                         AxisValueLabel {
                             if let date = value.as(Date.self) {
                                 Text(MoneyFormat.monthLabel(date))
-                                    .font(.system(size: 10))
+                                    .appFont(10)
                                     .foregroundStyle(Color.appTertiaryText)
                             }
                         }
@@ -197,7 +198,7 @@ struct TrendAndReportView: View {
                 .frame(height: 230)
             } else {
                 Text("还没有足够的净值记录")
-                    .font(.system(size: 14))
+                    .appFont(14)
                     .foregroundStyle(Color.appSecondaryText)
                     .frame(maxWidth: .infinity)
                     .frame(height: 230)
@@ -209,9 +210,9 @@ struct TrendAndReportView: View {
         HStack(spacing: 4) {
             Text(MoneyFormat.monthDay(point.day))
             Text("·")
-            Text(amountsHidden ? "¥••••" : MoneyFormat.currency(point.netWorth))
+            Text(amountsHidden ? "\(money.currency.symbol)••••" : money.formatted(point.netWorth))
         }
-        .font(.appNumber(11, weight: .medium))
+        .appNumber(11, weight: .medium)
         .foregroundStyle(Color.appPrimaryText)
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
@@ -226,19 +227,19 @@ struct TrendAndReportView: View {
             SectionCard {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("资产月报")
-                        .font(.system(size: 15, weight: .semibold))
+                        .appFont(15, weight: .semibold)
                         .foregroundStyle(Color.appPrimaryText)
 
                     HStack(alignment: .top) {
                         reportColumn(
                             title: "本月净流入",
-                            value: MoneyFormat.currency(monthInflow, signed: true),
+                            value: money.formatted(monthInflow, signed: true),
                             tint: monthInflow >= 0 ? .appPositive : .appNegative
                         )
                         Spacer()
                         reportColumn(
                             title: "投资盈亏",
-                            value: MoneyFormat.currency(summary.investmentProfitLoss, signed: true),
+                            value: money.formatted(summary.investmentProfitLoss, signed: true),
                             tint: ChangePalette.tint(
                                 for: summary.investmentProfitLoss,
                                 redUpGreenDown: redUpGreenDown
@@ -251,7 +252,7 @@ struct TrendAndReportView: View {
             HStack(spacing: 10) {
                 statTile(
                     title: "累计收益",
-                    value: MoneyFormat.currency(cumulativeGain, signed: true),
+                    value: money.formatted(cumulativeGain, signed: true),
                     tint: ChangePalette.tint(for: cumulativeGain, redUpGreenDown: redUpGreenDown)
                 )
                 statTile(
@@ -269,21 +270,23 @@ struct TrendAndReportView: View {
     private func reportColumn(title: String, value: String, tint: Color) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(title)
-                .font(.system(size: 11))
+                .appFont(11)
                 .foregroundStyle(Color.appSecondaryText)
             Text(amountsHidden ? "••••••" : value)
-                .font(.appNumber(17, weight: .semibold))
+                .appNumber(17, weight: .semibold)
                 .foregroundStyle(tint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
         }
     }
 
     private func statTile(title: String, value: String, tint: Color) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .font(.system(size: 11))
+                .appFont(11)
                 .foregroundStyle(Color.appSecondaryText)
             Text(amountsHidden ? "••••" : value)
-                .font(.appNumber(16, weight: .semibold))
+                .appNumber(16, weight: .semibold)
                 .foregroundStyle(tint)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)

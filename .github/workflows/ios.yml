@@ -29,4 +29,24 @@ jobs:
         with:
           persist-credentials: false
       - name: Build Puro and run unit tests
-        run: bash Scripts/test-ios.sh
+        run: bash Scripts/test-ios.sh -resultBundlePath "$RUNNER_TEMP/Puro.xcresult"
+      - name: Export light and dark simulator screenshots
+        run: |
+          cd "$RUNNER_TEMP"
+          xcrun xcresulttool export attachments --path Puro.xcresult --output-path attachments
+          python3 - <<'PY'
+          import json, pathlib, re
+          source = pathlib.Path("attachments")
+          output = pathlib.Path("graphite")
+          output.mkdir()
+          for test in json.loads((source / "manifest.json").read_text()):
+              for item in test["attachments"]:
+                  match = re.search(r"graphite-(home|allocation|investment|trend|balance)-(light|dark)", item["suggestedHumanReadableName"])
+                  if match:
+                      (source / item["exportedFileName"]).rename(output / (match[0] + ".png"))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: graphite-screenshots
+          path: ${{ runner.temp }}/graphite/*.png
+          retention-days: 14

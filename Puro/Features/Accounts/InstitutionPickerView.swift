@@ -52,7 +52,7 @@ struct InstitutionPickerView: View {
                                     .foregroundStyle(accent)
 
                                 Text(customTitle)
-                                    .font(.system(size: 15, weight: .medium))
+                                    .appFont(15, weight: .medium)
                                     .foregroundStyle(Color.appPrimaryText)
 
                                 Spacer()
@@ -84,7 +84,7 @@ struct InstitutionPickerView: View {
 
                             if filteredPresets.isEmpty {
                                 Text("没有匹配的机构，可使用上方自定义")
-                                    .font(.system(size: 13))
+                                    .appFont(13)
                                     .foregroundStyle(Color.appSecondaryText)
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 28)
@@ -123,7 +123,8 @@ struct InstitutionPickerView: View {
                 .font(.system(size: 14))
                 .foregroundStyle(Color.appSecondaryText)
             TextField("搜索银行或支付机构", text: $query)
-                .font(.system(size: 15))
+                .appFont(15)
+                .foregroundStyle(Color.appPrimaryText)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
             if !query.isEmpty {
@@ -138,7 +139,7 @@ struct InstitutionPickerView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(Color.appCard, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Color.appElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private func presetRow(_ preset: InstitutionPreset) -> some View {
@@ -153,7 +154,7 @@ struct InstitutionPickerView: View {
             .frame(width: 34, height: 34)
 
             Text(preset.name)
-                .font(.system(size: 15, weight: .medium))
+                .appFont(15, weight: .medium)
                 .foregroundStyle(Color.appPrimaryText)
 
             Spacer()
@@ -177,5 +178,4 @@ struct InstitutionPickerView: View {
 
 #Preview {
     InstitutionPickerView(currentName: "招商银行") { _ in }
-        .environment(\.appAccent, AccentTheme.iris.color)
 }

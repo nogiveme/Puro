@@ -3,21 +3,21 @@ import SwiftData
 
 /// 自动记账规则列表：查看、启停、新建/编辑、删除与手动补记。
 struct RecurringRulesView: View {
+    @Environment(\.displayCurrency) private var money
     @Environment(\.modelContext) private var context
+    @Environment(\.appAccent) private var accent
+    @Environment(\.appOnAccent) private var onAccent
     @Query(sort: \RecurringRule.title) private var rules: [RecurringRule]
 
-    @Environment(\.appAccent) private var accent
     @State private var editorTarget: RecurringRuleTarget?
     @State private var deleteTarget: RecurringRule?
     @State private var isShowingDelete = false
     @State private var errorMessage: String?
     @State private var appliedCount: Int?
 
-    private var dueRuleCount: Int {
-        rules.filter { $0.isEnabled && $0.nextRunDate <= Date() }.count
-    }
-
     var body: some View {
+        let now = Date()
+        let dueRuleCount = rules.filter { $0.isEnabled && $0.nextRunDate <= now }.count
         ScrollView {
             VStack(spacing: 14) {
                 SectionCard(padding: 0) {
@@ -30,7 +30,7 @@ struct RecurringRulesView: View {
                         }
                         if rules.isEmpty {
                             Text("还没有自动记账规则，点右上角 + 新建")
-                                .font(.system(size: 14))
+                                .appFont(14)
                                 .foregroundStyle(Color.appSecondaryText)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 36)
@@ -42,10 +42,10 @@ struct RecurringRulesView: View {
                     runDueRules()
                 } label: {
                     Text(dueRuleCount > 0 ? "立即补记 \(dueRuleCount) 条到期规则" : "立即检查到期规则")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .appFont(15, weight: .semibold)
+                        .foregroundStyle(dueRuleCount > 0 ? onAccent : Color.appCard)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 46)
+                        .frame(minHeight: 46)
                         .background(
                             dueRuleCount > 0 ? accent : Color.appSecondaryText,
                             in: RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -56,18 +56,18 @@ struct RecurringRulesView: View {
 
                 if let appliedCount {
                     Text(appliedCount > 0 ? "本次补记 \(appliedCount) 条流水" : "没有需要补记的规则")
-                        .font(.system(size: 12))
+                        .appFont(12)
                         .foregroundStyle(Color.appSecondaryText)
                 }
 
                 if let errorMessage {
                     Text(errorMessage)
-                        .font(.system(size: 12))
+                        .appFont(12)
                         .foregroundStyle(Color.appNegative)
                 }
 
                 Text("规则会在每次启动 App 时自动补记；点规则行可编辑。")
-                    .font(.system(size: 11))
+                    .appFont(11)
                     .foregroundStyle(Color.appTertiaryText)
                     .multilineTextAlignment(.center)
                     .padding(.top, 4)
@@ -92,7 +92,7 @@ struct RecurringRulesView: View {
                 } label: {
                     Image(systemName: "plus")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(AccentTheme.coral.color)
+                        .foregroundStyle(accent)
                 }
                 .accessibilityLabel("新建规则")
             }
@@ -124,27 +124,29 @@ struct RecurringRulesView: View {
             } label: {
                 HStack(spacing: 12) {
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(rule.category.palette.color)
+                        .fill(rule.category.colors.tile)
                         .frame(width: 30, height: 30)
                         .overlay(
                             Image(systemName: rule.amount >= 0 ? "arrow.down.left" : "arrow.up.right")
                                 .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(rule.category.colors.onTile)
                         )
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(rule.title)
-                            .font(.system(size: 15, weight: .medium))
+                            .appFont(15, weight: .medium)
                             .foregroundStyle(Color.appPrimaryText)
                         Text("\(rule.frequency.title) · 下次 \(MoneyFormat.monthDay(rule.nextRunDate))")
-                            .font(.system(size: 11))
+                            .appFont(11)
                             .foregroundStyle(Color.appSecondaryText)
                     }
 
                     Spacer(minLength: 8)
 
-                    Text(MoneyFormat.currency(rule.amount, signed: true))
-                        .font(.appNumber(14, weight: .semibold))
+                    Text(money.formatted(rule.amount, signed: true))
+                        .appNumber(14, weight: .semibold)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
                         .foregroundStyle(tint)
                 }
                 .contentShape(Rectangle())

@@ -49,7 +49,7 @@ struct AllocationView: View {
                     id: category.rawValue,
                     label: "\(category.title) \(MoneyFormat.sharePercent(summary.share(for: category)))",
                     amount: total,
-                    palette: category.palette
+                    colors: category.colors
                 )
             }
         case .portfolio:
@@ -61,7 +61,7 @@ struct AllocationView: View {
                     id: account.id.uuidString,
                     label: "\(account.name) \(MoneyFormat.sharePercent(share))",
                     amount: account.balance,
-                    palette: AccentTheme.allCases[index % AccentTheme.allCases.count]
+                    colors: .portfolio(at: index)
                 )
             }
         }
@@ -93,7 +93,7 @@ struct AllocationView: View {
             if entries.isEmpty {
                 Spacer()
                 Text("暂无资产数据")
-                    .font(.system(size: 14))
+                    .appFont(14)
                     .foregroundStyle(Color.appSecondaryText)
                     .frame(maxWidth: .infinity)
                 Spacer()

@@ -48,7 +48,7 @@ struct InvestmentView: View {
                 VStack(spacing: 6) {
                     AmountText(value: total, size: 40, hidden: amountsHidden)
                     Text("投资总市值")
-                        .font(.system(size: 13))
+                        .appFont(13)
                         .foregroundStyle(Color.appSecondaryText)
                 }
                 .frame(maxWidth: .infinity)
@@ -58,7 +58,7 @@ struct InvestmentView: View {
 
                 if let message = quoteStore.errorMessage {
                     Text(message)
-                        .font(.system(size: 11))
+                        .appFont(11)
                         .foregroundStyle(Color.appNegative)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -71,7 +71,7 @@ struct InvestmentView: View {
 
                 if filteredInvestments.isEmpty {
                     Text("暂无持仓，从右上角账户菜单添加投资标的")
-                        .font(.system(size: 14))
+                        .appFont(14)
                         .foregroundStyle(Color.appSecondaryText)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 40)
@@ -169,7 +169,7 @@ struct InvestmentView: View {
         } label: {
             HStack(spacing: 4) {
                 Text(effectiveAccountName ?? "全部账户")
-                    .font(.system(size: 13, weight: .medium))
+                    .appFont(13, weight: .medium)
                     .foregroundStyle(Color.appPrimaryText)
                 Image(systemName: "chevron.down")
                     .font(.system(size: 10, weight: .semibold))
@@ -201,16 +201,16 @@ struct InvestmentView: View {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(account.name.isEmpty ? account.ticker : account.name)
-                        .font(.system(size: 16, weight: .semibold))
+                        .appFont(16, weight: .semibold)
                         .foregroundStyle(Color.appPrimaryText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                     Text(subtitle)
-                        .font(.appNumber(11, weight: .regular))
+                        .appNumber(11, weight: .regular)
                         .foregroundStyle(Color.appSecondaryText)
                         .lineLimit(1)
                     Text(account.subType.title)
-                        .font(.system(size: 11))
+                        .appFont(11)
                         .foregroundStyle(Color.appSecondaryText)
                 }
 
@@ -230,7 +230,7 @@ struct InvestmentView: View {
                     ChangeChip(
                         text: MoneyFormat.percent(account.dayChangePercent),
                         tint: tint,
-                        font: .system(size: 11, weight: .semibold)
+                        size: 11
                     )
                 }
             }

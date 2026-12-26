@@ -22,7 +22,7 @@ struct CustomKeypadView: View {
                             Text(key)
                         }
                     }
-                    .font(.system(size: 22, weight: .medium))
+                    .appFont(22, weight: .medium)
                     .foregroundStyle(Color.appPrimaryText)
                     .frame(maxWidth: .infinity)
                     .frame(height: 46)
