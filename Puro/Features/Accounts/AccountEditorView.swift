@@ -40,7 +40,7 @@ struct AccountEditorView: View {
     @State private var errorMessage: String?
     @State private var showArchiveConfirm = false
 
-    init(category: AssetCategory, account: AssetAccount?) {
+    init(category: AssetCategory, account: AssetAccount?, initialInvestmentAccount: String = "") {
         self.category = category
         self.account = account
 
@@ -55,7 +55,7 @@ struct AccountEditorView: View {
         _costText = State(initialValue: MoneyFormat.editableNumber(account?.costBasis ?? 0))
         _sharesText = State(initialValue: MoneyFormat.editableNumber(account?.shares ?? 0))
         _groupName = State(initialValue: account?.groupName ?? "")
-        _investmentAccountName = State(initialValue: account?.investmentAccountName ?? "")
+        _investmentAccountName = State(initialValue: account?.investmentAccountName ?? initialInvestmentAccount)
 
         let defaultSymbol: String
         if let account {
@@ -341,14 +341,10 @@ struct AccountEditorView: View {
                 showInstitutionPicker = true
             } label: {
                 HStack(spacing: 10) {
-                    ZStack {
-                        Circle()
-                            .fill(iconColor.opacity(0.14))
-                        Image(systemName: selectedSymbol.isEmpty ? "building.columns.fill" : selectedSymbol)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(iconColor)
-                    }
-                    .frame(width: 28, height: 28)
+                    InstitutionIcon(
+                        name: institution, symbolName: selectedSymbol,
+                        color: iconColor, size: 28
+                    )
 
                     Text(institution.isEmpty ? "选择机构" : institution)
                         .appFont(15)

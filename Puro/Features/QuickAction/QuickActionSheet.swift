@@ -95,15 +95,20 @@ struct QuickActionSheet: View {
                 }
             }
         } label: {
+            let selectedAccount = self.selectedAccount
             HStack(spacing: 12) {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(accent.opacity(0.14))
-                    .frame(width: 34, height: 34)
-                    .overlay(
-                        Image(systemName: selectedAccount?.symbolName ?? "building.columns.fill")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(accent)
-                    )
+                if let selectedAccount, selectedAccount.category == .liquid {
+                    InstitutionIcon(account: selectedAccount)
+                } else {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(accent.opacity(0.14))
+                        .frame(width: 34, height: 34)
+                        .overlay(
+                            Image(systemName: selectedAccount?.symbolName ?? "building.columns.fill")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(accent)
+                        )
+                }
 
                 Text(selectedAccount?.name ?? "选择账户")
                     .appFont(15, weight: .medium)

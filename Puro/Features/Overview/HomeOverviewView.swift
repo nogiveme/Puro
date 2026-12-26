@@ -4,7 +4,6 @@ import SwiftData
 /// 屏 1：首页净资产总览。
 struct HomeOverviewView: View {
     @Environment(AppRouter.self) private var router
-    @Environment(QuoteStore.self) private var quoteStore
     @Environment(QuoteRefreshController.self) private var refreshController
     @Environment(ExchangeRateStore.self) private var exchangeRates
     @Environment(\.displayCurrency) private var money
@@ -15,33 +14,19 @@ struct HomeOverviewView: View {
     @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
     @AppStorage(SettingsKey.redUpGreenDown) private var redUpGreenDown = false
     @AppStorage(SettingsKey.currencyCode) private var currency: AppCurrency = .cny
-    @State private var showAllocation: Bool
-    @State private var newAccount: AccountEditorTarget?
+    private let initiallyExpanded: Bool
 
     init(showAllocation: Bool = false) {
-        _showAllocation = State(initialValue: showAllocation)
-    }
-
-    private var activeAccounts: [AssetAccount] {
-        accounts.filter { !$0.isArchived }
-    }
-
-    private var summary: PortfolioSummary {
-        LedgerEngine.summary(accounts: activeAccounts, snapshots: snapshots)
-    }
-
-    private var hasHistory: Bool { snapshots.count > 1 }
-
-    private var changeTint: Color {
-        ChangePalette.tint(for: summary.dayChange, redUpGreenDown: redUpGreenDown)
+        initiallyExpanded = showAllocation
     }
 
     var body: some View {
+        let summary = LedgerEngine.summary(accounts: accounts, snapshots: snapshots)
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 header
-                hero
-                cards
+                hero(summary)
+                cards(summary)
             }
             .padding(.horizontal, Theme.Spacing.screen)
             .padding(.top, 6)
@@ -53,18 +38,7 @@ struct HomeOverviewView: View {
             await controller.refresh()
             await rates
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            Color.clear.frame(height: AllocationDrawer.handleHeight)
-        }
-        .accessibilityHidden(showAllocation)
-        .overlay {
-            AllocationDrawer(isExpanded: $showAllocation, segments: allocationSegments)
-        }
-        .sheet(item: $newAccount) { target in
-            AccountEditorView(category: target.category, account: nil)
-                .presentationCornerRadius(Theme.Radius.sheet)
-                .presentationBackground(Color.appBackground)
-        }
+        .modifier(AllocationDrawer(initiallyExpanded: initiallyExpanded, shares: summary.shares))
         .appScreenBackground()
         .toolbar(.hidden, for: .navigationBar)
     }
@@ -94,43 +68,21 @@ struct HomeOverviewView: View {
                 router.push(.settings)
             } label: {
                 Image(systemName: "gearshape")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(Color.appSecondaryText)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(onAccent)
                     .frame(width: 34, height: 34)
+                    .background(accent, in: Circle())
+                    .frame(width: 44, height: 44, alignment: .trailing)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("设置")
-
-            if activeAccounts.isEmpty {
-                Menu {
-                    ForEach(AssetCategory.allCases) { category in
-                        Button(category.title) {
-                            newAccount = AccountEditorTarget(category: category, account: nil)
-                        }
-                    }
-                } label: { addIcon }
-                .accessibilityLabel("添加账户")
-            } else {
-                Button {
-                    router.presentQuickAction(.updateBalance)
-                } label: { addIcon }
-                .buttonStyle(.plain)
-                .accessibilityLabel("记一笔")
-            }
         }
-    }
-
-    private var addIcon: some View {
-        Image(systemName: "plus")
-            .font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(onAccent)
-            .frame(width: 34, height: 34)
-            .background(accent, in: Circle())
     }
 
     // MARK: Hero
 
-    private var hero: some View {
+    private func hero(_ summary: PortfolioSummary) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Button {
                 router.push(.trend)
@@ -141,10 +93,10 @@ struct HomeOverviewView: View {
             .buttonStyle(.plain)
             .accessibilityHint("查看净资产走势")
 
-            if hasHistory && !amountsHidden {
+            if snapshots.count > 1 && !amountsHidden {
                 ChangeChip(
                     text: money.change(summary.dayChange, percent: summary.dayChangePercent),
-                    tint: changeTint
+                    tint: ChangePalette.tint(for: summary.dayChange, redUpGreenDown: redUpGreenDown)
                 )
             }
             if currency != .cny && exchangeRates.refreshFailed {
@@ -158,9 +110,8 @@ struct HomeOverviewView: View {
 
     // MARK: Category cards
 
-    private var cards: some View {
-        let summary = self.summary
-        return VStack(spacing: 10) {
+    private func cards(_ summary: PortfolioSummary) -> some View {
+        VStack(spacing: 10) {
             ForEach(AssetCategory.allCases) { category in
                 Button {
                     router.push(.category(category))
@@ -175,18 +126,6 @@ struct HomeOverviewView: View {
             }
         }
     }
-
-    private var allocationSegments: [AllocationDrawer.Segment] {
-        let totals = summary
-        return AssetCategory.allCases.compactMap { category in
-            guard totals.total(for: category) > 0 else { return nil }
-            return AllocationDrawer.Segment(
-                id: category.rawValue,
-                color: category.colors.stripe,
-                value: totals.total(for: category)
-            )
-        }
-    }
 }
 
 #Preview {
@@ -194,7 +133,6 @@ struct HomeOverviewView: View {
         HomeOverviewView()
     }
     .environment(AppRouter())
-    .environment(QuoteStore())
     .environment(QuoteRefreshController())
     .environment(ExchangeRateStore())
     .modelContainer(PreviewSeeder.previewContainer())

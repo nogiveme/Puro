@@ -209,14 +209,18 @@ struct SettingsView: View {
             Menu {
                 Picker("主币种", selection: $currency) {
                     ForEach(AppCurrency.allCases) { item in
-                        Text("\(item.title) · \(item.rawValue)").tag(item)
+                        Text(verbatim: item.standaloneSymbol)
+                            .accessibilityLabel(Text(item.title))
+                            .tag(item)
                     }
                 }
             } label: {
                 SettingsRow(symbol: "banknote.fill", title: "主币种") {
-                    SettingsDisclosure(value: "\(currency.title) · \(currency.rawValue)")
+                    SettingsDisclosure(value: currency.standaloneSymbol)
                 }
             }
+            .accessibilityLabel("主币种")
+            .accessibilityValue(Text(currency.title))
         }
         .menuIndicator(.hidden)
     }

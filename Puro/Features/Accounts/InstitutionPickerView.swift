@@ -144,14 +144,11 @@ struct InstitutionPickerView: View {
 
     private func presetRow(_ preset: InstitutionPreset) -> some View {
         HStack(spacing: 12) {
-            ZStack {
-                Circle()
-                    .fill(Color(hexString: preset.brandHex).opacity(0.14))
-                Image(systemName: preset.symbolName)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color(hexString: preset.brandHex))
-            }
-            .frame(width: 34, height: 34)
+            InstitutionIcon(
+                name: preset.name,
+                symbolName: preset.symbolName,
+                color: Color(hexString: preset.brandHex)
+            )
 
             Text(preset.name)
                 .appFont(15, weight: .medium)

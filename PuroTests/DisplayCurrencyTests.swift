@@ -2,6 +2,12 @@ import XCTest
 @testable import Puro
 
 final class DisplayCurrencyTests: XCTestCase {
+    func testSettingsShowDistinctStandaloneSymbolsWithoutAmountSpacing() {
+        let symbols = AppCurrency.allCases.map(\.standaloneSymbol)
+        XCTAssertEqual(symbols, ["¥", "$", "HK$", "€", "JP¥", "£", "S$", "A$", "C$", "₩", "CHF", "NT$"])
+        XCTAssertEqual(DisplayCurrency(.chf, rate: 1).formatted(50), "CHF\u{00a0}50")
+    }
+
     func testMissingAndInvalidRatesUseRenminbiForBothValueAndSymbol() {
         for rate: Double? in [nil, 0, -1, .nan, .infinity] {
             let money = DisplayCurrency(.usd, rate: rate)

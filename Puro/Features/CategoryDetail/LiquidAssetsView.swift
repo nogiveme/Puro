@@ -117,14 +117,7 @@ struct LiquidAssetsView: View {
 
     private func row(_ account: AssetAccount) -> some View {
         HStack(spacing: 12) {
-            ZStack {
-                Circle()
-                    .fill(Color(hexString: account.brandHex).opacity(0.14))
-                Image(systemName: account.symbolName)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color(hexString: account.brandHex))
-            }
-            .frame(width: 34, height: 34)
+            InstitutionIcon(account: account)
 
             ValueRow(
                 label: VStack(alignment: .leading, spacing: 2) {

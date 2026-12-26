@@ -98,10 +98,14 @@ struct InvestmentView: View {
             }
         }
         .sheet(item: $editorTarget) { target in
-            AccountEditorView(category: target.category, account: target.account)
-                .presentationDetents([.large])
-                .presentationCornerRadius(Theme.Radius.sheet)
-                .presentationBackground(Color.appBackground)
+            AccountEditorView(
+                category: target.category,
+                account: target.account,
+                initialInvestmentAccount: effectiveAccountName ?? ""
+            )
+            .presentationDetents([.large])
+            .presentationCornerRadius(Theme.Radius.sheet)
+            .presentationBackground(Color.appBackground)
         }
         .sheet(isPresented: $showAccountManager) {
             InvestmentAccountsView()
@@ -159,6 +163,12 @@ struct InvestmentView: View {
                 showAddInvestment = true
             } label: {
                 Label("添加投资标的…", systemImage: "plus")
+            }
+
+            Button {
+                editorTarget = AccountEditorTarget(category: .investment, account: nil)
+            } label: {
+                Label("手动录入持仓…", systemImage: "square.and.pencil")
             }
 
             Button {

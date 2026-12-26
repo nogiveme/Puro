@@ -40,6 +40,11 @@ enum AppCurrency: String, CaseIterable, Identifiable, Sendable {
         case .twd: "NT$"
         }
     }
+
+    /// 瑞郎的字母符号和数字之间留不换行空格，单独展示符号时不留空格。
+    var standaloneSymbol: String {
+        symbol.trimmingCharacters(in: .whitespaces)
+    }
 }
 
 /// 仅换算显示金额。账本、快照、行情和 CSV 始终使用人民币。

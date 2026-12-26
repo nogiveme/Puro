@@ -1,69 +1,45 @@
 import SwiftUI
 import SwiftData
 
-/// 抓手和图表共用同一个位移，拖动只改变位置，不改变矩形图的布局尺寸。
-struct AllocationDrawer: View {
-    struct Segment: Identifiable {
-        let id: String
-        let color: Color
-        let value: Double
+/// 抽屉自行管理开合状态，避免松手时让首页重新汇总账本。
+struct AllocationDrawer: ViewModifier {
+    @State private var isExpanded: Bool
+    private let segments: [CategoryShare]
+    @Environment(AppRouter.self) private var router
+
+    init(initiallyExpanded: Bool, shares: [CategoryShare]) {
+        _isExpanded = State(initialValue: initiallyExpanded)
+        segments = shares.filter { $0.total > 0 }
     }
 
-    static let handleHeight: CGFloat = 80
-    @Binding var isExpanded: Bool
-    let segments: [Segment]
-    @Environment(AppRouter.self) private var router
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @GestureState(resetTransaction: Transaction(animation: .snappy(duration: 0.28)))
-    private var translation: CGFloat = 0
-
-    var body: some View {
-        GeometryReader { proxy in
-            let height = max(proxy.size.height - 24, Self.handleHeight)
-            let travel = max(height - Self.handleHeight, 1)
-            let offset = min(travel, max(0, (isExpanded ? 0 : travel) + translation))
-            ZStack(alignment: .bottom) {
-                Color.black.opacity(0.24 * Double(1 - offset / travel))
-                    .ignoresSafeArea(.container, edges: .top)
-                    .allowsHitTesting(isExpanded)
-                    .onTapGesture { settle(false) }
-                    .accessibilityHidden(true)
-
-                VStack(spacing: 0) {
-                    handle
-                        .gesture(drag(travel: travel))
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityLabel(isExpanded ? "收起资产分配" : "展开资产分配")
-                        .accessibilityAction { settle(!isExpanded) }
-
-                    AllocationView(
-                        embedded: true,
-                        onOpenCategory: { category in
-                            isExpanded = false
-                            router.push(.category(category))
-                        },
-                        onOpenHolding: { id in
-                            isExpanded = false
-                            router.push(.investmentDetail(id))
-                        }
-                    )
-                    .accessibilityHidden(!isExpanded)
-                    .allowsHitTesting(isExpanded)
-                }
-                .frame(height: height)
-                // 只裁剪内容，保持图表尺寸不变，让抽屉背景一直延伸到屏幕底边。
-                .frame(height: height - offset, alignment: .top)
-                .clipped()
-                .background(
-                    UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24)
-                        .fill(Color.appCard)
-                        .shadow(color: .black.opacity(0.08), radius: 14, y: -2)
-                        .ignoresSafeArea(.container, edges: .bottom)
-                )
+    func body(content: Content) -> some View {
+        content
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Color.clear.frame(height: AllocationDrawerLayout.handleHeight)
             }
-            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .bottom)
+            .accessibilityHidden(isExpanded)
+            .overlay { drawer }
+    }
+
+    private var drawer: some View {
+        GeometryReader { proxy in
+            AllocationSlide(
+                isExpanded: $isExpanded,
+                layout: AllocationDrawerLayout(availableHeight: proxy.size.height),
+                handle: handle,
+                chart: AllocationView(
+                    embedded: true,
+                    onOpenCategory: { category in
+                        isExpanded = false
+                        router.push(.category(category))
+                    },
+                    onOpenHolding: { id in
+                        isExpanded = false
+                        router.push(.investmentDetail(id))
+                    }
+                )
+            )
         }
-        .accessibilityAction(.escape) { settle(false) }
     }
 
     private var handle: some View {
@@ -74,13 +50,13 @@ struct AllocationDrawer: View {
                 .foregroundStyle(Color.appSecondaryText)
             if !segments.isEmpty {
                 GeometryReader { proxy in
-                    let total = segments.reduce(0) { $0 + $1.value }
+                    let total = segments.reduce(0) { $0 + $1.total }
                     let width = max(0, proxy.size.width - CGFloat(segments.count - 1) * 2)
                     HStack(spacing: 2) {
                         ForEach(segments) { segment in
                             Rectangle()
-                                .fill(segment.color)
-                                .frame(width: width * CGFloat(segment.value / total))
+                                .fill(segment.category.colors.stripe)
+                                .frame(width: width * CGFloat(segment.total / total))
                         }
                     }
                     .clipShape(Capsule())
@@ -90,37 +66,80 @@ struct AllocationDrawer: View {
         }
         .padding(.horizontal, Theme.Spacing.screen)
         .frame(maxWidth: .infinity)
-        .frame(height: Self.handleHeight)
+        .frame(height: AllocationDrawerLayout.handleHeight)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
     }
+}
 
-    private func drag(travel: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 0, coordinateSpace: .global)
-            .updating($translation) { value, state, transaction in
-                transaction.animation = nil
-                state = value.translation.height
+/// 把高频手势状态留在这一层，拖动时复用上层传入的抓手和图表。
+private struct AllocationSlide<Handle: View>: View {
+    @Binding var isExpanded: Bool
+    let layout: AllocationDrawerLayout
+    let handle: Handle
+    let chart: AllocationView
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @GestureState private var dragProgress: CGFloat? = nil
+
+    var body: some View {
+        let progress = dragProgress ?? (isExpanded ? 1 : 0)
+        ZStack(alignment: .bottom) {
+            Color.black.opacity(0.24 * Double(progress))
+                .ignoresSafeArea(.container, edges: .top)
+                .allowsHitTesting(isExpanded)
+                .onTapGesture { isExpanded = false }
+                .accessibilityHidden(true)
+
+            VStack(spacing: 0) {
+                handle
+                    .gesture(drag)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityLabel(isExpanded ? "收起资产分配" : "展开资产分配")
+                    .accessibilityAction { isExpanded.toggle() }
+
+                chart
+                    .accessibilityHidden(!isExpanded)
+                    .allowsHitTesting(isExpanded)
             }
-            .onEnded { value in
-                if abs(value.translation.height) < 6 && abs(value.translation.width) < 6 {
-                    settle(!isExpanded)
-                } else {
-                    let projected = (isExpanded ? 0 : travel) + value.predictedEndTranslation.height
-                    settle(projected < travel / 2)
-                }
+            .frame(height: layout.height)
+            .background(
+                UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24)
+                    .fill(Color.appCard)
+                    .shadow(color: .black.opacity(0.08), radius: 14, y: -2)
+            )
+            .offset(y: layout.offset(progress: progress))
+            .frame(maxHeight: .infinity, alignment: .bottom)
+            .clipped()
+            // 固定视口在安全区底部裁掉移出的图表，只延伸卡片底色到屏幕边缘。
+            .background(alignment: .bottom) {
+                Color.clear.frame(height: 1)
+                    .background(Color.appCard, ignoresSafeAreaEdges: .bottom)
             }
+        }
+        .animation(dragProgress == nil && !reduceMotion ? .snappy(duration: 0.28) : nil, value: progress)
+        .accessibilityAction(.escape) { isExpanded = false }
     }
 
-    private func settle(_ expanded: Bool) {
-        withAnimation(reduceMotion ? nil : .snappy(duration: 0.28)) {
-            isExpanded = expanded
-        }
+    private var drag: some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .updating($dragProgress) { value, state, transaction in
+                transaction.disablesAnimations = true
+                state = layout.progress(expanded: isExpanded, translation: value.translation.height)
+            }
+            .onEnded { value in
+                isExpanded = layout.shouldExpand(
+                    expanded: isExpanded,
+                    translation: value.translation,
+                    predictedY: value.predictedEndTranslation.height
+                )
+            }
     }
 }
 
 #Preview("资产分配 · 空账本") {
-    @Previewable @State var expanded = false
-    AllocationDrawer(isExpanded: $expanded, segments: [])
+    Color.clear
+        .modifier(AllocationDrawer(initiallyExpanded: false, shares: []))
         .appScreenBackground()
         .environment(AppRouter())
         .modelContainer(for: AssetAccount.self, inMemory: true)
