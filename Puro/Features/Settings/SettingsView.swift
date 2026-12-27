@@ -282,6 +282,8 @@ struct SettingsView: View {
 
     private var dataCard: some View {
         SettingsCard {
+            CardLibraryButton(settingsRow: true)
+            SettingsDivider()
             Button { showDataActions = true } label: {
                 SettingsRow(symbol: "arrow.left.arrow.right", title: "导入与导出") { SettingsDisclosure() }
             }

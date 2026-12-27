@@ -15,6 +15,7 @@ from torch import nn
 from torch.nn import functional as F
 from safetensors.torch import load_file
 
+from catalog import DIM, MODEL, MODEL_SHA, PREPROCESS
 from fetch import display_bytes
 
 HERE = Path(__file__).resolve().parent
@@ -22,12 +23,7 @@ ROOT = HERE.parents[1]
 LOCAL = ROOT / "local" / "card-art"
 WEIGHTS = LOCAL / "model" / "model.safetensors"
 REVISION = "ed25f3a31f01632728cabb09d1542f84ab7b0056"
-SHA = "ae1e99fcefd534ed978cdeb8326f08030c96e28b7a81ffcbc98a857c84d14be1"
-MODEL = "dinov2-s14-224-" + SHA[:12] + "-v1"
-PREPROCESS = "rgb-bilinear-center-127-cw-v1"
-DIM = 384
 EDGE = 224
-REGION_BYTES = 8 * 5 * 4
 
 
 def decode(data):
@@ -122,7 +118,7 @@ class Block(nn.Module):
 class CardEncoder(nn.Module):
     def __init__(self, path=WEIGHTS):
         super().__init__()
-        if hashlib.sha256(path.read_bytes()).hexdigest() != SHA:
+        if hashlib.sha256(path.read_bytes()).hexdigest() != MODEL_SHA:
             raise ValueError("DINOv2 checkpoint SHA-256 mismatch")
         weights = load_file(str(path))
         self.patch = nn.Conv2d(3, DIM, 14, 14)

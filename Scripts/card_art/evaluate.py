@@ -8,8 +8,8 @@ import numpy as np
 import torch
 from PIL import Image
 
-from encoder import CardEncoder, LOCAL, DIM, REGION_BYTES, prepare, decode, regions
-from index import verify_pack
+from catalog import DIM, REGION_BYTES, read_image, read_source
+from encoder import CardEncoder, LOCAL, prepare, decode, regions
 
 
 def evidence(a, b):
@@ -31,32 +31,28 @@ def trials(source, groups, count, external):
             yield sample["artworkID"], image
         return
     rng = np.random.default_rng(314)
-    with (source / "art.dat").open("rb") as f:
-        for i, row in enumerate(rng.permutation(len(groups))[:count]):
-            group = groups[row]
-            f.seek(group["offset"])
-            image, _ = decode(f.read(group["length"]))
-            # Stress index consistency with recompressed display images, a mild
-            # colour cast, localized occlusion, noise, light crop and half-turns.
-            a = np.asarray(image).astype(np.float32)
-            h, w = a.shape[:2]
-            a *= rng.uniform(.80, 1.06, size=3)
-            a += rng.normal(5, 3, a.shape)
-            a[h*4//10:h*5//10, w//10:w//4] = 146
-            a = a[h//80:, w//80:]
-            if i % 2:
-                a = a[::-1, ::-1]
-            yield group["artworkID"], Image.fromarray(a.clip(0, 255).astype("u1"))
+    for i, row in enumerate(rng.permutation(len(groups))[:count]):
+        group = groups[row]
+        _, image = read_image(source, group)
+        # Stress index consistency with recompressed display images, a mild
+        # colour cast, localized occlusion, noise, light crop and half-turns.
+        a = np.asarray(image).astype(np.float32)
+        h, w = a.shape[:2]
+        a *= rng.uniform(.80, 1.06, size=3)
+        a += rng.normal(5, 3, a.shape)
+        a[h*4//10:h*5//10, w//10:w//4] = 146
+        a = a[h//80:, w//80:]
+        if i % 2:
+            a = a[::-1, ::-1]
+        yield group["artworkID"], Image.fromarray(a.clip(0, 255).astype("u1"))
 
 
 class Library:
     def __init__(self, folder):
-        self.folder = folder
-        self.meta = verify_pack(folder / "Catalog.purocards")
-        self.groups = json.loads((folder / "catalog.json").read_bytes())
+        self.meta, self.groups, vectors, region_data = read_source(folder)
         self.keys = {g["artworkID"]: i for i, g in enumerate(self.groups)}
-        self.features = np.fromfile(folder / "vectors.f16", dtype="<f2").reshape(-1, DIM).astype("f4")
-        self.regions = np.fromfile(folder / "regions.u8", dtype="u1").reshape(-1, REGION_BYTES)
+        self.features = np.frombuffer(vectors, dtype="<f2").reshape(-1, DIM).astype("f4")
+        self.regions = np.frombuffer(region_data, dtype="u1").reshape(-1, REGION_BYTES)
 
     def predict(self, features, local, omit=None):
         scores = self.features @ features.T

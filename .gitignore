@@ -8,3 +8,13 @@ build/
 
 # Never commit private or build-time card packs.
 *.purocards
+
+# Keep private Puro configuration under ~/.config/puro only.
+*.env
+*.pem
+*.p8
+*.p12
+*.key
+approved.json
+revocations.json
+identity.json

@@ -1,5 +1,7 @@
 # 卡面图鉴本地数据库
 
+部署在线卡面请从[卡面服务部署手册](../../docs/card-art-r2-deployment.md)开始。首次联调只需安装 `requirements-publish.txt`，用 `publish.py demo` 生成两张自制样卡。下文的原库下载、模型和索引构建仅在准备真实数据时使用。
+
 从[卡面图鉴](https://cards.gtbro.vip/)的[公开目录](https://cards.gtbro.vip/json/gallery.json)读取发行方、卡片、正面、背面和其他版本。仅取该目录指向的卡片图片。数据放在仓库根目录下的 `local/card-art/`，已排除出 Git 和 Puro 的 App 目录。
 
 - `cards.sqlite3` 是独立数据库。复制这一个文件就包含目录快照、图片原始字节、来源和每个地址的下载结果。
@@ -41,13 +43,13 @@ python3 Scripts/card_art/test_build.py
 
 有缺图时命令会保存已取得的结果，并以状态码 1 退出。`--verify` 检查 SQLite 完整性、外键、图片关联和文件哈希，并重新解码已保存的图片。遇到单帧 PNG 的动画控制信息把宽高写反时，浏览页和解码检查仅读取默认静态画面，数据库保留原始文件。
 
-[站点说明](https://cards-cdn.gtbro.vip/docs/4-%E7%AB%99%E7%82%B9%E8%B5%84%E6%96%99/about.mdx)将内容定位为信息参考。本库用于本地核对，未确认卡面在 App 内展示及再分发的授权。参见[卡面库调研](../../docs/bank-card-art-research.md)。
+[站点说明](https://cards-cdn.gtbro.vip/docs/4-%E7%AB%99%E7%82%B9%E8%B5%84%E6%96%99/about.mdx)将内容定位为信息参考。新增卡面在发布前需要核对公开展示、衍生图片与缓存的授权范围。
 
-## 离线识别与真机使用
+## 在 iPhone 上使用卡面
 
-在电脑上生成两个独立的 `.purocards` 文件。把其中一个复制到 iPhone「文件」，进入「流动资金 → 更多操作 → 手动查找卡面 → 导入离线卡库」。全库包含七行，不需要分两次导入。首次点「拍摄银行卡」时如果缺库也可以直接导入。更换版本时在同一位置点「管理卡库」，可返回上一版。导入不会改动余额、分组或付款绑定。库在本机单独保存，换机需重新导入。
+构建 App 前按[部署手册](../../docs/card-art-r2-deployment.md)配置站点和公钥。进入「设置 → 数据 → 卡面与存储」启用在线卡面。手动查找先下载签名清单和目录，只为可见结果取缩略图，选定后再取清晰图。首次识别才下载特征。已缓存且在有效期内的资源支持离线使用。停用后，记账和账户数据照常可用。
 
-拍摄时将正面置于框中，保持稳定。弱光、强反光、多张卡或疑似背面时先按提示调整。可以手动搜索，也可以只建账。匹配到的标准卡图来自卡包，用户拍摄或选择的图仅在本次匹配期间使用。添加同款卡可以建立两笔独立明细。
+拍摄时将正面置于框中并保持稳定。遇到弱光、强反光、多张卡或疑似背面时按提示调整。用户拍摄或选择的图片只在本机用于本次匹配。匹配结果由用户确认，可以手动搜索，也可以只建账。
 
 ### 构建可重现的索引
 
@@ -69,15 +71,17 @@ python Scripts/card_art/evaluate.py --scope all --count 150
 
 - `features.py` 只读打开已生成的 `cards.sqlite3`，核对目录、外键与原图摘要。模型构造时验证固定权重摘要。每种独立文件只提取一次，缓存按模型、预处理、源文件 SHA-256 分开。换模型或修改预处理必须同步升级 Python 和 Swift 标识、重建并校准。可用 `--force` 重算。
 - `index.py` 支持 `seven`、`cn`、`all`。缺图、异常尺寸、同图多产品、动画或正背面冲突见 `review.json`，近邻见 `neighbors.json`。小图、比例异常与共享卡面只出候选。动画和正背面冲突默认隔离。背面、备用版本及缺图产品不参加检索。
-- 随构建资料备份 `local/card-art/identity.json`。产品源字段及规范化像素摘要在此映射到持久 UUID。产品更名或同版图片升级时先核对新旧映射并给新键沿用旧 UUID。不同版次保留不同 UUID。两个同时存在的产品映射到相同 ID 会阻止构建。人工核实过默认静态帧的源文件可把其 SHA-256 加入顶层 `reviewed` 数组。它只影响隔离和候选判定。
-- `local/card-art/index/<范围>-local.json` 指向当前成功版本目录。其中的 `catalog.sqlite3` 用于构建端核查，`Catalog.purocards` 供手机导入，文件名可改但需保留扩展名。单包内依次为魔数、32 位小端头长、JSON 清单、只读产品与版次映射、384 维小端 Float16 矩阵、160 字节分区特征和按偏移读取的 JPEG。手机不执行包内代码。可执行 `python Scripts/card_art/index.py --verify 文件路径` 核对版本与校验和。摘要用于检查文件完整性，请只导入可信来源的卡包。
+- 统一备份 `~/.config/puro/identity.json`。产品源字段及规范化像素摘要在此映射到持久 UUID。产品更名或同版图片升级时先核对新旧映射并给新键沿用旧 UUID。不同版次保留不同 UUID。两个同时存在的产品映射到相同 ID 会阻止构建。人工核实过默认静态帧的源文件可把其 SHA-256 加入顶层 `reviewed` 数组。它只影响隔离和候选判定。
+- `local/card-art/index/<范围>-local.json` 指向当前成功构建的内部索引目录。该目录包含清单、产品与版次目录、384 维小端 Float16 向量、160 字节分区特征和独立的 JPEG 文件。可用 `python Scripts/card_art/index.py --verify 索引目录` 校验。审核记录和近邻报告仅供本机复核，整个内部目录不得上传。
 - 仓库内已包含 iOS 编译所需的模型。用 `python Scripts/card_art/encoder.py --export local/card-art/model/CardEncoder.mlpackage` 单独生成对照版本。比较协议、探针输出及实拍表现后再更新应用模型。Xcode 运行 `CardIndexTests.testCoreMLProbeMatchesPython` 比对归一化向量，余弦相似度需达到 0.999。
 
 ### 评测与发布
 
 `evaluate.py` 默认对重压缩的展示图施加色偏、裁边、遮挡、噪声和方向变化，再分别检查库内检索和从索引移除对应版次后的误回填。结果只代表模拟检索，不能推断真机准确率。可用 `--samples local/card-art/eval/samples.json` 读取独立留出实拍集。文件是 JSON 数组，每项包含相对文件路径 `path` 和预期的 `artworkID`，库外卡填 `null`。仅使用可在本地评测的已校正单卡正面。按物理卡和产品家族分离调参与验收集，脚本只输出汇总计数和耗时，不保存查询图或查询向量。
 
-默认构建只随包提供识别模型。私人卡包由机主通过「文件」导入。原始数据库、映射表、评测样本、私人包均不进入 Git。若已有确认可以分发的版次，以 `--approved 本地清单.json` 指定允许使用的源文件 SHA-256 字符串数组，重新构建并单独核验。在 Xcode Cloud 里设置受控 HTTPS 地址 `PURO_CARD_PACK_URL` 与锁定的整个包摘要 `PURO_CARD_PACK_SHA256`，构建脚本只接收 `approved` 包。两者都未配置时保留离线导入流程。用户拍卡不会请求构建地址。
+原始数据库、映射表、评测样本及签名私钥均不提交到 Git。对已确认允许公开联网展示、生成缩略图、提供识别特征和客户端缓存的版次，用 `--approved "$HOME/.config/puro/approved.json"` 指定源文件 SHA-256 字符串数组，重新构建并核验。审核版本的指针文件名为 `<范围>-approved.json`。
+
+使用 [publish.py](publish.py) 的 `build --source 索引目录` 命令生成公开资源，`verify` 验签，再用 [deploy-card-art.sh](../deploy-card-art.sh) 增量发布到 Cloudflare R2。iOS 继续内置识别模型。站点地址和公钥可由 [configure.py](configure.py) 写入，或在 Xcode Cloud 设置 `PURO_CARD_ORIGIN` 和 `PURO_CARD_PUBLIC_KEY`。项目已配置 `https://cards.hehanwei.top` 和验签公钥，首次上线需要发布签名清单。
 
 ### 本地基线
 

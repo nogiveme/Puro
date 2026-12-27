@@ -51,10 +51,12 @@ final class CardScanModel {
     private(set) var progress = CardCaptureProgress(guidance: .align)
     private(set) var hasTorch = false
     private(set) var torchOn = false
+    private(set) var downloadBytes: Int64 = 0
     var suggestion: CardSelection?
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var generation = UUID()
     @ObservationIgnored private var retrying = false
+    @ObservationIgnored private var albumOrigin: Screen?
 
     func stop() {
         generation = UUID()
@@ -62,6 +64,7 @@ final class CardScanModel {
         work = nil
         camera?.stop()
         camera = nil
+        downloadBytes = 0
         suggestion = nil
         hasTorch = false
         torchOn = false
@@ -69,14 +72,37 @@ final class CardScanModel {
         if case .album = screen { screen = .message(.photo(.invalid)) }
     }
 
-    func resume() {
+    func resume(presentAlbum: @escaping @MainActor () -> Void) {
         switch screen {
-        case .preparing, .camera, .reading, .realign: open()
+        case .preparing: retry(presentAlbum: presentAlbum)
+        case .camera, .reading, .realign: open()
         default: break
         }
     }
 
-    func open(_ mode: CardScannerMode = .camera, retry: Bool = false) {
+    func retry(presentAlbum: @escaping @MainActor () -> Void) {
+        open(presentAlbum: albumOrigin == nil ? nil : presentAlbum)
+    }
+
+    /// Manual retries can bypass the automatic cooldown after a failed download.
+    static func retryMissingCatalog() async throws {
+        let store = CardArtStore.shared
+        let details = await store.details()
+        try Task.checkCancellation()
+        if details.online && details.onlineCount == 0 { try await store.refresh() }
+    }
+
+    func libraryChanged() {
+        guard case .review = screen else { return }
+        stop()
+        screen = .message(.catalog(CardServiceError.outOfDate.localizedDescription))
+    }
+
+    func open(_ mode: CardScannerMode = .camera, retry: Bool = false,
+              presentAlbum: (@MainActor () -> Void)? = nil) {
+        let previous = screen
+        // Keep the original screen through interruptions, without retaining a view callback.
+        albumOrigin = presentAlbum == nil ? nil : (albumOrigin ?? previous)
         stop()
         guard mode == .camera else { screen = .catalog; return }
         retrying = retry
@@ -84,10 +110,23 @@ final class CardScanModel {
         let token = generation
         work = Task { [weak self] in
             do {
+                if case .message(.catalog) = previous { try await Self.retryMissingCatalog() }
+                let bytes = await CardArtStore.shared.recognitionDownloadBytes()
+                guard self?.generation == token else { return }
+                self?.downloadBytes = bytes
                 try await CardArtStore.shared.prepare()
                 try Task.checkCancellation()
+                if let presentAlbum {
+                    guard let self, self.generation == token else { return }
+                    self.work = nil
+                    self.screen = self.albumOrigin ?? previous
+                    self.albumOrigin = nil
+                    presentAlbum()
+                    return
+                }
                 let granted = await AVCaptureDevice.requestAccess(for: .video)
                 guard let self, self.generation == token else { return }
+                work = nil
                 guard granted else { screen = .message(.permission); return }
                 camera = CardCamera { [weak self] event in
                     guard let self, self.generation == token else { return }
@@ -96,6 +135,7 @@ final class CardScanModel {
                 screen = .camera
             } catch {
                 guard let self, self.generation == token else { return }
+                work = nil
                 screen = .message(.catalog(error.localizedDescription))
             }
         }
@@ -123,6 +163,7 @@ final class CardScanModel {
     }
 
     func useAlbum(_ item: PhotosPickerItem) {
+        albumOrigin = screen
         read(fromAlbum: true) {
             guard let data = try await item.loadTransferable(type: Data.self) else { throw ScanGuidance.invalid }
             return data
@@ -135,10 +176,12 @@ final class CardScanModel {
         stop()
         screen = fromAlbum ? .album : .reading
         let token = generation
+        let revision = WalletArtworkCache.shared.revision
         work = Task { [weak self] in
             do {
                 let result = try await Self.match(data: data, fromAlbum: fromAlbum)
                 guard let self, self.generation == token else { return }
+                guard revision == WalletArtworkCache.shared.revision else { throw CardServiceError.outOfDate }
                 work = nil
                 let candidates = CardCandidate.grouped(result.choices)
                 guard !candidates.isEmpty else { screen = .message(.unknown); return }
@@ -149,7 +192,7 @@ final class CardScanModel {
             } catch {
                 guard let self, self.generation == token else { return }
                 work = nil
-                if let error = error as? CardArtFailure {
+                if error is CardArtFailure || error is CardServiceError {
                     screen = .message(.catalog(error.localizedDescription))
                 } else if !fromAlbum, !retrying, let issue = error as? ScanGuidance {
                     // Re-arm once for a failed high-resolution quality check,

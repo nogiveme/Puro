@@ -32,7 +32,7 @@ struct CardScannerView: View {
                 }
             }
             .onChange(of: size.size.width > size.size.height) {
-                if visible && !choosingPhoto { scanner.resume() }
+                if visible && !choosingPhoto { scanner.resume(presentAlbum: presentAlbum) }
             }
         }
         .privacySensitive()
@@ -47,7 +47,7 @@ struct CardScannerView: View {
                 started = true
                 scanner.open(initialMode)
             } else {
-                scanner.resume()
+                scanner.resume(presentAlbum: presentAlbum)
             }
         }
         .onDisappear { scanner.stop() }
@@ -65,6 +65,10 @@ struct CardScannerView: View {
                 scanner.suggestion = nil
                 choose(selection)
             }
+        }
+        .onChange(of: WalletArtworkCache.shared.revision) {
+            pending = nil
+            scanner.libraryChanged()
         }
         .alert(item: $pending, content: decision)
     }
@@ -117,7 +121,8 @@ struct CardScannerView: View {
                 }
                 .buttonStyle(.plain)
                 if case .catalog = issue {
-                    CardPackImportButton(onImported: { scanner.open() })
+                    CardLibraryButton(onChanged: retry)
+                        .buttonStyle(.borderedProminent)
                 }
                 if case .permission = issue {
                     Button("打开系统设置") {
@@ -130,14 +135,25 @@ struct CardScannerView: View {
         }
         .foregroundStyle(Color.appPrimaryText)
         .safeAreaInset(edge: .bottom) {
-            WalletAction(title: "重新拍摄") { scanner.open() }.padding(20)
+            if case .catalog = issue {
+                WalletAction(title: "重试", action: retry).padding(20)
+            } else {
+                WalletAction(title: "重新拍摄") { scanner.open() }.padding(20)
+            }
         }
         .appScreenBackground()
     }
 
     private func openAlbum() {
-        scanner.stop()
-        choosingPhoto = true
+        scanner.open(presentAlbum: presentAlbum)
+    }
+
+    private func presentAlbum() {
+        if visible { choosingPhoto = true }
+    }
+
+    private func retry() {
+        scanner.retry(presentAlbum: presentAlbum)
     }
 
     private func close() {
@@ -216,6 +232,11 @@ private struct CardViewfinder: View {
                     } else {
                         ProgressView().tint(.white)
                         switch scanner.screen {
+                        case .preparing:
+                            let bytes = scanner.downloadBytes
+                            let size = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+                            Text(bytes > 0 ? "正在下载识别索引（约\(size)）" : "正在准备本机识别…")
+                                .appFont(14).multilineTextAlignment(.center).offset(y: 38)
                         case .reading, .album:
                             Text("正在本机匹配卡面…").appFont(14).offset(y: 38)
                         case .realign(let guidance):
@@ -251,6 +272,7 @@ private struct CardViewfinder: View {
         let layout = compact ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 8))
         return layout {
             Button(action: album) { actionLabel("相册", icon: "photo") }
+                .disabled(scanner.camera == nil)
             Spacer(minLength: 0)
             Button { scanner.camera?.shutter() } label: {
                 ZStack {

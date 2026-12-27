@@ -1,14 +1,10 @@
-"""Build offline, versioned local card packs, independent of SQLite row order."""
+"""Build offline, versioned card indexes, independent of SQLite row order."""
 
 import argparse
 import collections
 import hashlib
 import json
-import os
 from pathlib import Path
-import shutil
-import sqlite3
-import struct
 import tempfile
 import unicodedata
 import uuid
@@ -16,18 +12,14 @@ import uuid
 import numpy as np
 import torch
 
-from encoder import LOCAL, MODEL, PREPROCESS, DIM, REGION_BYTES
+from catalog import (
+    CONFIG_DIR, DEFAULT_THRESHOLDS, DIM, REGION_BYTES, canonical, digest, read_image, read_source,
+    write_image, write_source,
+)
+from encoder import LOCAL
 from features import database, CACHE, BANKS, cache_path, extract
 
-MAGIC = b"PUROART1"
 NAMESPACE = uuid.UUID("21c70bf6-225e-435e-a3d5-e554e295ee23")
-# Require a clearly separated winner; visually close editions remain selectable.
-DEFAULT_THRESHOLDS = {"minimum": .65, "automatic": .96, "margin": .25, "regionWeight": 0.0}
-MAX_PACK_SIZE = 1024 * 1024 * 1024
-
-
-def canonical(obj):
-    return json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
 
 
 def write_json(file, data):
@@ -86,8 +78,8 @@ def inspect_catalog(db, registry, folder=CACHE, scope="all", approval=None):
             issues.append(dict(**item, issue="missing-front"))
             continue
         if sha not in meta:
-            with np.load(cache_path(folder, sha), allow_pickle=False) as data:
-                digest = str(data["digest"])
+            with np.load(cache_path(folder, digest(sha)), allow_pickle=False) as data:
+                pixel_hash = digest(str(data["digest"]))
                 w, h = map(int, data["size"])
                 animated = bool(data["animated"])
             flags = []
@@ -99,7 +91,7 @@ def inspect_catalog(db, registry, folder=CACHE, scope="all", approval=None):
                 flags.append("small")
             if abs(max(w,h)/min(w,h) - 1.586) > .1:
                 flags.append("shape")
-            meta[sha] = (register(registry, "artwork", digest), h > w, flags, w*h)
+            meta[sha] = (register(registry, "artwork", pixel_hash), h > w, flags, w*h)
         aid, portrait, flags, pixels = meta[sha]
         item.update(artworkID=aid, isPortrait=portrait)
         active[pid] = aid
@@ -160,136 +152,83 @@ def nearest(features, groups, threshold=.8):
 def assemble(folder, groups, report, thresholds, mapping, visibility, cache=CACHE):
     if not groups:
         raise ValueError("No approved and usable artwork in this selection")
-    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "images").mkdir(parents=True)
     vectors = np.empty((len(groups), DIM), dtype="<f2")
-    with (folder/"art.dat").open("wb") as images, (folder/"regions.u8").open("wb") as regions:
-        for i,g in enumerate(groups):
-            with np.load(cache_path(cache, g["sha"]), allow_pickle=False) as rec:
-                vectors[i] = rec["feature"]
-                jpeg = rec["jpeg"].tobytes()
-                if len(jpeg) > 4_000_000 or rec["regions"].size != REGION_BYTES or not jpeg.startswith(b"\xff\xd8"):
-                    raise ValueError("Invalid cached display image or regions " + g["sha"])
-                g.update(offset=images.tell(), length=len(jpeg), imageHash=hashlib.sha256(jpeg).hexdigest())
-                regions.write(rec["regions"].tobytes())
-                images.write(jpeg)
-    if not np.allclose(np.linalg.norm(vectors.astype("f4"), axis=1), 1, atol=.002):
-        raise ValueError("Corrupt feature in cache")
-    vectors.tofile(folder/"vectors.f16")
-    write_json(folder/"catalog.json",groups)
-    write_json(folder/"review.json",report)
-    write_json(folder/"neighbors.json",nearest(vectors, groups))
-    with sqlite3.connect(folder/"catalog.sqlite3") as target:
-        target.executescript("""
-            CREATE TABLE artwork(id TEXT PRIMARY KEY, vector_row INTEGER UNIQUE, image_hash TEXT, byte_offset INTEGER, byte_count INTEGER);
-            CREATE TABLE products(id TEXT PRIMARY KEY, issuer TEXT, name TEXT, organization TEXT, tier TEXT, is_credit INTEGER);
-            CREATE TABLE links(artwork TEXT REFERENCES artwork(id), product TEXT REFERENCES products(id), PRIMARY KEY(artwork,product));
-            CREATE INDEX by_product ON links(product);
-        """)
-        for i, g in enumerate(groups):
-            target.execute("INSERT INTO artwork VALUES (?,?,?,?,?)",
-                           (g["artworkID"], i, g["imageHash"], g["offset"], g["length"]))
-            for p in g["choices"]:
-                target.execute("INSERT OR IGNORE INTO products VALUES (?,?,?,?,?,?)",
-                               tuple(p[k] for k in ("productID","issuer","name","organization","tier","isCredit")))
-                target.execute("INSERT INTO links VALUES (?,?)", (g["artworkID"], p["productID"]))
-    target.close()
-    # Runtime receives only data, never a database or executable model from an imported file.
-    names = ["catalog.json", "vectors.f16", "regions.u8", "art.dat"]
-    manifest = dict(format=1, model=MODEL, preprocess=PREPROCESS, dimension=DIM, count=len(groups),
-                    snapshot=report["snapshot"], scope=report["scope"], imageSet=report["imageSet"],
-                    visibility=visibility, mapping=hashlib.sha256(canonical(mapping)).hexdigest(),
-                    thresholdVersion=hashlib.sha256(canonical(thresholds)).hexdigest()[:12],
-                    thresholds=thresholds, files=[])
-    for name in names:
-        file = folder/name
-        with file.open("rb") as f:
-            digest = hashlib.file_digest(f, "sha256").hexdigest()
-        manifest["files"].append(dict(name=name,length=file.stat().st_size,sha256=digest))
-    header = canonical(manifest)
-    pack = folder/"Catalog.purocards"
-    with pack.open("wb") as output:
-        output.write(MAGIC + struct.pack("<I",len(header)) + header)
-        for name in names:
-            with (folder/name).open("rb") as file:
-                shutil.copyfileobj(file,output)
-    if pack.stat().st_size > MAX_PACK_SIZE:
-        raise ValueError("Pack too large, split into smaller scopes")
-    write_json(folder/"manifest.json",manifest)
-    return pack
+    regions = np.empty((len(groups), REGION_BYTES), dtype=np.uint8)
+    for i, group in enumerate(groups):
+        with np.load(cache_path(cache, group["sha"]), allow_pickle=False) as rec:
+            vector, region = rec["feature"], rec["regions"]
+            if vector.shape != (DIM,) or region.shape != (REGION_BYTES,) or region.dtype != np.uint8:
+                raise ValueError("Invalid cached feature dimensions " + group["sha"])
+            vectors[i], regions[i] = vector, region
+            write_image(folder, group, rec["jpeg"].tobytes())
+    write_source(folder, groups, vectors.tobytes(), regions.tobytes(), visibility=visibility,
+                 scope=report["scope"], snapshot=report["snapshot"], image_set=report["imageSet"],
+                 mapping=hashlib.sha256(canonical(mapping)).hexdigest(), thresholds=thresholds)
+    write_json(folder / "review.json", report)
+    write_json(folder / "neighbors.json", nearest(vectors, groups))
 
 
-def verify_pack(pack):
-    with pack.open("rb") as file:
-        if file.read(8) != MAGIC:
-            raise ValueError("Not a Puro card pack")
-        size, = struct.unpack("<I",file.read(4))
-        if not 0 < size <= 65536:
-            raise ValueError("Invalid header length")
-        info = json.loads(file.read(size))
-        if info["model"] != MODEL or info["preprocess"] != PREPROCESS or info["dimension"] != DIM:
-            raise ValueError("Wrong model version")
-        names = ["catalog.json", "vectors.f16", "regions.u8", "art.dat"]
-        if [f["name"] for f in info["files"]] != names:
-            raise ValueError("Invalid file list")
-        for section in info["files"]:
-            left, checksum = section["length"], hashlib.sha256()
-            while left > 0:
-                data = file.read(min(1024*1024, left))
-                if not data:
-                    raise ValueError("Truncated pack")
-                left -= len(data)
-                checksum.update(data)
-            if left != 0 or checksum.hexdigest() != section["sha256"]:
-                raise ValueError("Section checksum mismatch")
-        if file.read(1):
-            raise ValueError("Unexpected trailing bytes")
-        return info
+def verify_index(folder):
+    info, rows, _, _ = read_source(folder)
+    for row in rows:
+        read_image(folder, row)
+    return info
 
 
 def build(db, base, scope, thresholds, approval=None, cache=CACHE):
-    registry_file = base / "identity.json"
+    # Keep independent test databases isolated from the production registry.
+    registry_file = (CONFIG_DIR if base.resolve() == LOCAL.resolve() else base) / "identity.json"
+    registry_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     registry = load_json(registry_file, {})
     groups, report = inspect_catalog(db, registry, cache, scope, approval)
     visibility = "local" if approval is None else "approved"
     output = base / "index"
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output) as temporary:
-        folder = Path(temporary) / "pack"
-        pack = assemble(folder, groups, report, thresholds, registry, visibility, cache)
-        verify_pack(pack)
-        version = hashlib.sha256((folder/"manifest.json").read_bytes()).hexdigest()[:16]
-        final = output / f"{scope}-{visibility}-{version}"
-        if not final.exists():
+        folder = Path(temporary) / "index"
+        assemble(folder, groups, report, thresholds, registry, visibility, cache)
+        manifest = (folder / "manifest.json").read_bytes()
+        version = hashlib.sha256(manifest).hexdigest()[:16]
+        final = output / f"{scope}-{visibility}-v2-{version}"
+        if final.exists():
+            if (final / "manifest.json").read_bytes() != manifest:
+                raise ValueError("Existing index does not match generated manifest")
+            verify_index(final)
+        else:
+            verify_index(folder)
             folder.rename(final)
-        verify_pack(final/pack.name)
-        write_json(registry_file,registry)
-        write_json(output/f"{scope}-{visibility}.json",dict(directory=final.name))
-    print(f"{report['references']} products · {len(groups)} artworks · {final/pack.name}",flush=True)
+        if load_json(registry_file, None) != registry:
+            write_json(registry_file, registry)
+            registry_file.chmod(0o600)
+        write_json(output / f"{scope}-{visibility}.json", dict(directory=final.name))
+    print(f"{report['references']} products · {len(groups)} artworks · {final}", flush=True)
     return final
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--db",type=Path,default=LOCAL/"cards.sqlite3")
-    parser.add_argument("--scope",choices=["all","cn","seven"],default="all")
-    parser.add_argument("--approved",type=Path,help="JSON array of SHA-256 values cleared for distribution")
-    parser.add_argument("--cached",action="store_true",help="Skip feature extraction, fail on missing features")
-    parser.add_argument("--verify",type=Path,metavar="PACK")
-    args=parser.parse_args()
+    parser.add_argument("--db", type=Path, default=LOCAL / "cards.sqlite3")
+    parser.add_argument("--scope", choices=["all", "cn", "seven"], default="all")
+    parser.add_argument("--approved", type=Path, help="JSON array of SHA-256 values cleared for distribution")
+    parser.add_argument("--cached", action="store_true", help="Skip extraction, fail on missing features")
+    parser.add_argument("--verify", type=Path, metavar="DIR", help="Check an existing offline index")
+    args = parser.parse_args()
     if args.verify:
-        info=verify_pack(args.verify)
-        print(info["scope"],info["visibility"],info["count"],"verified")
+        info = verify_index(args.verify)
+        print(info["scope"], info["visibility"], info["count"], "verified")
         return
     approved = None
     if args.approved:
-        approved = set(json.loads(args.approved.read_bytes()))
-        if any(len(k)!=64 or not all(c in "0123456789abcdef" for c in k) for k in approved):
-            raise ValueError("Approval must list lowercase source file SHA-256 digests")
+        values = json.loads(args.approved.read_bytes())
+        if not isinstance(values, list) or not values:
+            raise ValueError("Approval must be a nonempty JSON array of lowercase source file SHA-256 digests")
+        approved = set(map(digest, values))
     db = database(args.db)
     torch.set_num_threads(5)
     if not args.cached:
         extract(db)
-    build(db, args.db.parent,args.scope,DEFAULT_THRESHOLDS,approved)
+    build(db, args.db.parent, args.scope, DEFAULT_THRESHOLDS, approved)
 
 
 if __name__ == "__main__":

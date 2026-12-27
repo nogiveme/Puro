@@ -10,12 +10,14 @@ final class WalletArtworkCache {
     private(set) var revision = 0
 
     final class Art {
+        let artworkID: String
+        let revision: Int
         let image: CGImage
-        let products: [CardArtChoice]
 
-        init(image: CGImage, products: [CardArtChoice]) {
+        init(artworkID: String, revision: Int, image: CGImage) {
+            self.artworkID = artworkID
+            self.revision = revision
             self.image = image
-            self.products = products
         }
 
         var aspect: CGFloat { CGFloat(image.width) / CGFloat(image.height) }
@@ -26,7 +28,7 @@ final class WalletArtworkCache {
 
     private init() {
         images.totalCostLimit = 28 * 1024 * 1024
-        observer = NotificationCenter.default.addObserver(forName: .cardPackChanged, object: nil, queue: .main) {
+        observer = NotificationCenter.default.addObserver(forName: .cardLibraryChanged, object: nil, queue: .main) {
             [weak self] _ in
             MainActor.assumeIsolated {
                 self?.images.removeAllObjects()
@@ -35,18 +37,30 @@ final class WalletArtworkCache {
         }
     }
 
-    func load(_ id: String, thumbnail: Bool = false) async throws -> Art {
-        let key = (id + (thumbnail ? "/small" : "/full")) as NSString
-        if let cached = images.object(forKey: key) { return cached }
+    func load(_ id: String, source: CardImageRequest.Source) async throws -> Art {
         let version = revision
-        let products = try await CardArtStore.shared.products(for: id)
-        guard !products.isEmpty else { throw CardArtFailure.missingArt }
-        let bytes = try await CardArtStore.shared.imageData(for: id)
+        let thumbnail = source.isThumbnail
+        let store = CardArtStore.shared
+        // Even a memory hit must pass the current manifest and revocation checks.
+        let token = try await store.imageCacheKey(for: id, thumbnail: thumbnail, cachedOnly: source.cachedOnly)
+        let key = token as NSString
+        try Task.checkCancellation()
+        guard revision == version else { throw CancellationError() }
+        if let cached = images.object(forKey: key) { return cached }
+        let bytes: Data
+        if source.cachedOnly {
+            guard let data = await store.cachedImageData(for: id, thumbnail: thumbnail) else {
+                throw CardArtFailure.missingArt
+            }
+            bytes = data
+        } else {
+            bytes = try await store.imageData(for: id, thumbnail: thumbnail)
+        }
         try Task.checkCancellation()
         let image = try await Self.decode(bytes, limit: thumbnail ? 320 : 1024)
         try Task.checkCancellation()
         guard revision == version else { throw CancellationError() }
-        let art = Art(image: image, products: products)
+        let art = Art(artworkID: id, revision: version, image: image)
         images.setObject(art, forKey: key, cost: image.bytesPerRow * image.height)
         return art
     }
@@ -70,6 +84,33 @@ final class WalletArtworkCache {
     }
 }
 
+/// Each visible card owns its task. A size change can reuse a cached thumbnail
+/// while loading the full image, without downloading both on a cold start.
+struct CardImageLoader: ViewModifier {
+    let artworkID: String?
+    let thumbnail: Bool
+    let tracksVisibility: Bool
+    let update: @MainActor (WalletArtworkCache.Art?, Bool) -> Void
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var visible = false
+
+    func body(content: Content) -> some View {
+        let active = scenePhase == .active && (!tracksVisibility || visible)
+        let request = CardImageRequest(id: active ? artworkID : nil, thumbnail: thumbnail,
+                                       revision: WalletArtworkCache.shared.revision)
+        content
+            .onScrollVisibilityChange(threshold: 0.01) { visible = $0 }
+            .task(id: request, priority: thumbnail ? .utility : .userInitiated) {
+                if thumbnail && request.id != nil {
+                    // Let the expanded card start first and skip cells scrolled past quickly.
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
+                await request.resolve(load: WalletArtworkCache.shared.load, update: update)
+            }
+            .onDisappear { update(nil, false) }
+    }
+}
+
 struct CatalogCardImage: View {
     let artworkID: String
     var thumbnail = false
@@ -78,8 +119,8 @@ struct CatalogCardImage: View {
     @State private var unavailable = false
 
     var body: some View {
-        Group {
-            if let art {
+        ZStack {
+            if let art, art.artworkID == artworkID, art.revision == WalletArtworkCache.shared.revision {
                 Image(decorative: art.image, scale: 1)
                     .resizable()
                     .scaledToFit()
@@ -93,12 +134,10 @@ struct CatalogCardImage: View {
                 ProgressView().frame(minHeight: 70)
             }
         }
-        .task(id: artworkID + "/\(WalletArtworkCache.shared.revision)") {
-            art = nil
-            unavailable = false
-            do { art = try await WalletArtworkCache.shared.load(artworkID, thumbnail: thumbnail) }
-            catch { if !Task.isCancelled { unavailable = true } }
-        }
+        .modifier(CardImageLoader(artworkID: artworkID, thumbnail: thumbnail, tracksVisibility: thumbnail) {
+            art = $0
+            unavailable = $1
+        })
     }
 }
 

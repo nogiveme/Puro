@@ -111,7 +111,8 @@ struct CardCatalogView: View {
     @State private var results: [CardArtChoice] = []
     @State private var error: String?
     @State private var busy = true
-    @State private var revision = UUID()
+    @State private var retry: UUID?
+    @State private var managingLibrary = false
     @State private var limit = 40
     @State private var more = false
 
@@ -120,7 +121,7 @@ struct CardCatalogView: View {
             ScrollView {
                 LazyVStack(spacing: 10) {
                     HStack {
-                        CardPackImportButton(onImported: { revision = UUID() })
+                        CardLibraryButton(onPresentationChange: { managingLibrary = $0 })
                         Spacer()
                         Button("暂不添加卡面", action: skip)
                     }
@@ -129,11 +130,14 @@ struct CardCatalogView: View {
                         ProgressView().padding()
                     } else if let error {
                         Text(error).foregroundStyle(Color.appSecondaryText)
+                            .multilineTextAlignment(.center)
+                        Button("重试") { retry = UUID() }
                     } else if results.isEmpty {
                         ContentUnavailableView("没有匹配的卡面", systemImage: "magnifyingglass",
                                                description: Text("试试银行名称或更短的产品关键词。"))
                     }
-                    ForEach(results) { result in
+                    // Suspend image tasks while the sheet is open, especially after clearing the cache.
+                    ForEach(managingLibrary ? [] : results) { result in
                         CardChoiceRow(artworkID: result.artworkID, title: result.name,
                                       caption: result.subtitle, selected: nil) {
                             choose(CardSelection(result))
@@ -161,14 +165,25 @@ struct CardCatalogView: View {
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "银行、卡产品或卡组织")
             .onAppear { if query.isEmpty { query = issuer } }
             .onChange(of: query) { resetSearch() }
-            .onChange(of: revision) { resetSearch() }
-            .task(id: query + revision.uuidString + String(limit)) { await search() }
+            .onChange(of: WalletArtworkCache.shared.revision) { resetSearch() }
+            .task(id: managingLibrary ? nil : SearchRequest(query: query, revision: WalletArtworkCache.shared.revision,
+                                                             retry: retry, limit: limit)) {
+                if !managingLibrary { await search() }
+            }
         }
         .tint(accent)
     }
 
+    private struct SearchRequest: Equatable {
+        let query: String
+        let revision: Int
+        let retry: UUID?
+        let limit: Int
+    }
+
     private func resetSearch() {
         results = []
+        retry = nil
         limit = 40
         more = false
     }
@@ -178,6 +193,7 @@ struct CardCatalogView: View {
         error = nil
         do {
             try await Task.sleep(for: .milliseconds(180))
+            if retry != nil { try await CardScanModel.retryMissingCatalog() }
             let matches = try await CardArtStore.shared.search(query, limit: limit + 1)
             try Task.checkCancellation()
             results = Array(matches.prefix(limit))

@@ -40,40 +40,66 @@ struct CardFeatureModel {
 
 actor CardArtStore {
     static let shared = CardArtStore()
-    private let library = CardPackLibrary(
-        directory: URL.applicationSupportDirectory.appendingPathComponent("PuroCardCatalog", isDirectory: true),
-        bundled: Bundle.main.url(forResource: "ApprovedCatalog", withExtension: "purocards")
-    )
-    private var active: CardPack?
-    private var model: CardFeatureModel?
 
-    private func pack() throws -> CardPack {
-        try Task.checkCancellation()
-        if let active { return active }
-        do {
-            let catalog = try library.load()
-            active = catalog
-            return catalog
-        } catch let failure as CardArtFailure {
-            throw failure
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            throw CardArtFailure.invalidPack
+    private let service: OnlineCardLibrary?
+    private let preference: String?
+    private var enabled: Bool
+    private var wifiOnly: Bool
+    private var revision = UUID()
+    private var model: CardFeatureModel?
+    private var online: OnlineCardLibrary? { enabled ? service : nil }
+
+    private init() {
+        let defaults = UserDefaults.standard
+        let wifiOnly = defaults.bool(forKey: "cardArtWiFiOnly")
+        self.wifiOnly = wifiOnly
+        guard let config = CardServiceConfiguration.bundled() else {
+            preference = nil
+            enabled = false
+            service = nil
+            return
         }
+        let namespace = config.namespace
+        let key = "useOnlineCards." + namespace
+        let storage = CardServiceStorage(
+            directory: URL.applicationSupportDirectory.appendingPathComponent("PuroCardCatalog", isDirectory: true),
+            images: URL.cachesDirectory.appendingPathComponent("PuroCardImages", isDirectory: true),
+            namespace: namespace
+        )
+        // A restored backup can contain defaults, but never this device's excluded catalog.
+        preference = key
+        enabled = defaults.bool(forKey: key) && storage.readState().current != nil
+        service = OnlineCardLibrary(configuration: config, storage: storage, wifiOnly: wifiOnly)
     }
 
-    func prepare() throws {
-        _ = try pack()
+    private func library() throws -> OnlineCardLibrary {
+        guard let service else { throw CardServiceError.unconfigured }
+        guard enabled else { throw CardServiceError.disabled }
+        return service
+    }
+
+    private func recognition() async throws -> CardIndex {
+        let token = revision
+        let index = try await library().recognitionIndex()
+        guard revision == token else { throw CancellationError() }
+        try Task.checkCancellation()
         if model == nil {
             do { model = try CardFeatureModel() }
             catch { throw CardArtFailure.model }
         }
-        try Task.checkCancellation()
+        return index
     }
 
-    func match(_ image: CGImage) throws -> CardArtMatch {
-        try prepare()
+    func recognitionDownloadBytes() async -> Int64 {
+        await online?.status().downloadBytes ?? 0
+    }
+
+    func prepare() async throws {
+        _ = try await recognition()
+    }
+
+    func match(_ image: CGImage) async throws -> CardArtMatch {
+        let index = try await recognition()
         guard let model else { throw CardArtFailure.model }
         var queries: [CardDescriptor] = []
         for reversed in [false, true] {
@@ -85,46 +111,110 @@ actor CardArtStore {
             }
             queries.append(descriptor)
         }
-        let match = try pack().index.match(queries)
+        let match = try index.match(queries)
         try Task.checkCancellation()
         return match
     }
 
-    func search(_ text: String, limit: Int = 40) throws -> [CardArtChoice] {
-        try pack().index.search(text, limit: limit)
+    private func snapshot() async throws -> OnlineCardCatalog {
+        let token = revision
+        let catalog = try await library().snapshot()
+        guard token == revision else { throw CancellationError() }
+        try Task.checkCancellation()
+        return catalog
     }
 
-    func products(for artworkID: String) throws -> [CardArtChoice] {
-        let index = try pack().index
-        guard let row = index.locations[artworkID] else { return [] }
-        return index.groups[row].choices
+    func search(_ text: String, limit: Int = 40) async throws -> [CardArtChoice] {
+        try await snapshot().catalog.search(text, limit: limit)
     }
 
-    func imageData(for artworkID: String) throws -> Data {
-        try pack().imageData(for: artworkID)
+    func products(for artworkID: String) async throws -> [CardArtChoice] {
+        guard UUID(uuidString: artworkID) != nil else { return [] }
+        let catalog = try await snapshot().catalog
+        guard let row = catalog.locations[artworkID] else { return [] }
+        return catalog.groups[row].choices
+    }
+
+    func imageCacheKey(for id: String, thumbnail: Bool, cachedOnly: Bool) async throws -> String {
+        guard UUID(uuidString: id) != nil else { throw CardArtFailure.missingArt }
+        let catalog: OnlineCardCatalog?
+        if cachedOnly {
+            catalog = await online?.cachedSnapshot()
+        } else {
+            catalog = try await snapshot()
+        }
+        guard let photo = catalog?.image(id, thumbnail: thumbnail) else { throw CardArtFailure.missingArt }
+        return "\(id)/\(thumbnail ? 320 : 1024)/\(photo.sha256)"
+    }
+
+    func cachedImageData(for id: String, thumbnail: Bool) async -> Data? {
+        await online?.cachedImage(id, thumbnail: thumbnail)
+    }
+
+    /// In-memory eviction preferences only. Never prefetch or transmit this set.
+    func prioritizeWalletImages(_ ids: Set<String>) async {
+        await service?.prioritize(ids)
+    }
+
+    func imageData(for artworkID: String, thumbnail: Bool) async throws -> Data {
+        guard UUID(uuidString: artworkID) != nil else { throw CardArtFailure.missingArt }
+        return try await library().imageData(artworkID, thumbnail: thumbnail)
     }
 
     struct Details: Sendable {
-        let count: Int
-        let canRevert: Bool
+        let configured: Bool
+        let online: Bool
+        let wifiOnly: Bool
+        let onlineCount: Int
+        let cacheBytes: Int64
+        let indexBytes: Int64
+        let releaseID: String?
+        let expiresAt: Date?
     }
 
-    func details() -> Details? {
-        guard let current = try? pack() else { return nil }
-        return Details(count: current.manifest.count, canRevert: library.canRevert)
+    func details() async -> Details {
+        let status = await service?.status()
+        return Details(configured: service != nil, online: enabled, wifiOnly: wifiOnly,
+                       onlineCount: status?.count ?? 0, cacheBytes: status?.cacheBytes ?? 0,
+                       indexBytes: status?.indexBytes ?? 0, releaseID: status?.releaseID, expiresAt: status?.expiresAt)
     }
 
-    func install(from url: URL) throws {
-        let access = url.startAccessingSecurityScopedResource()
-        defer { if access { url.stopAccessingSecurityScopedResource() } }
-        active = try library.install(from: url)
+    private func changed() {
+        revision = UUID()
+        Task { @MainActor in NotificationCenter.default.post(name: .cardLibraryChanged, object: nil) }
     }
 
-    func revert() throws {
-        active = try library.revert()
+    func setOnline(_ value: Bool) async throws {
+        guard let service, let preference else { throw CardServiceError.unconfigured }
+        if value {
+            let token = revision
+            try await service.refresh()
+            try Task.checkCancellation()
+            guard revision == token else { throw CancellationError() }
+        }
+        enabled = value
+        UserDefaults.standard.set(value, forKey: preference)
+        changed()
+        if !value { await service.invalidate(wifiOnly: wifiOnly) }
+    }
+
+    func refresh() async throws {
+        try await library().refresh()
+    }
+
+    func setWiFiOnly(_ value: Bool) async {
+        wifiOnly = value
+        UserDefaults.standard.set(value, forKey: "cardArtWiFiOnly")
+        await service?.invalidate(wifiOnly: value)
+        changed()
+    }
+
+    func clearCache() async throws {
+        try await service?.clearImages()
+        changed()
     }
 }
 
 extension Notification.Name {
-    static let cardPackChanged = Notification.Name("Puro.cardPackChanged")
+    static let cardLibraryChanged = Notification.Name("Puro.cardLibraryChanged")
 }

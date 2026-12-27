@@ -10,9 +10,10 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image
 
+import evaluate
 import features
 import index
-import stage
+import publish
 from encoder import prepare, regions
 
 
@@ -78,31 +79,52 @@ class IndexTests(unittest.TestCase):
         _, changed = index.inspect_catalog(FakeDatabase(), registry, self.folder)
         self.assertIn("edition-changed", [i["issue"] for i in changed["issues"]])
 
-    def test_rebuild_import_and_staging(self):
-        build = lambda approved: index.build(FakeDatabase(), self.folder, "all", index.DEFAULT_THRESHOLDS,
-                                             approved, self.folder)
+    def test_rebuild_and_publish_approved_source(self):
+        def build(approval):
+            return index.build(FakeDatabase(), self.folder, "all", index.DEFAULT_THRESHOLDS,
+                               approval, self.folder)
+
+        old = self.folder / "index" / "all-local-previous"
+        old.mkdir(parents=True)
+        pointer = old.parent / "all-local.json"
+        pointer.write_text(json.dumps(dict(directory=old.name)))
         local = build(None)
+        self.assertTrue(old.exists())
+        self.assertNotEqual(local, old)
+        self.assertTrue(local.name.startswith("all-local-v2-"))
+        self.assertEqual(json.loads(pointer.read_bytes()), dict(directory=local.name))
         self.assertEqual(local, build(None))
-        archive = local / "Catalog.purocards"
-        self.assertEqual(index.verify_pack(archive)["count"], 2)
-        output = self.folder / "ApprovedCatalog.purocards"
+        self.assertEqual(index.verify_index(local)["count"], 2)
+        self.assertEqual({p.name for p in local.iterdir()},
+                         {"manifest.json", "catalog.json", "vectors.f16", "regions.u8",
+                          "images", "review.json", "neighbors.json"})
+        approved = build({sha("front")})
+        self.assertEqual(index.verify_index(approved)["count"], 1)
+        pem, pub = self.folder / "test.pem", self.folder / "test.pub"
+        public = self.folder / "public"
+        publish.keygen(pem, pub)
+        with self.assertRaises(ValueError):
+            publish.export(local, public, pem)
+        doc = publish.export(approved, public, pem)
+        self.assertEqual(publish.verify(public, publish.public_key(pub)), doc)
+        self.assertEqual(doc["count"], 1)
+        artifact = next((approved / "images").glob("*.jpg"))
+        artifact.write_bytes(b"broken")
+        with self.assertRaises(ValueError):
+            index.verify_index(approved)
+        with self.assertRaises(ValueError):
+            build({sha("front")})
 
-        def install(file):
-            with file.open("rb") as source:
-                stage.stage(source, hashlib.sha256(file.read_bytes()).hexdigest(), output)
-
-        with self.assertRaises(ValueError):
-            install(archive)
-        approved = build({sha("front")}) / "Catalog.purocards"
-        install(approved)
-        self.assertEqual(index.verify_pack(output)["count"], 1)
-        bad = self.folder / "bad"
-        bad.write_bytes(approved.read_bytes()[:-1] + b"x")
-        with self.assertRaises(ValueError):
-            index.verify_pack(bad)
-        with self.assertRaises(ValueError):
-            install(bad)
-        self.assertEqual(output.read_bytes(), approved.read_bytes())
+    def test_offline_evaluation_uses_aligned_index_and_individual_images(self):
+        local = index.build(FakeDatabase(), self.folder, "all", index.DEFAULT_THRESHOLDS, cache=self.folder)
+        library = evaluate.Library(local)
+        samples = list(evaluate.trials(local, library.groups, 2, None))
+        self.assertEqual({aid for aid, _ in samples}, set(library.keys))
+        for aid, image in samples:
+            self.assertGreater(image.width, 0)
+            i = library.keys[aid]
+            matches, _ = library.predict(library.features[[i]], library.regions[[i]])
+            self.assertEqual(matches, [i])
 
     def test_portrait_and_reverse(self):
         rgba = np.arange(28 * 45 * 4, dtype=np.uint8).reshape((45, 28, 4))

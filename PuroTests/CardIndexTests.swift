@@ -32,8 +32,10 @@ final class CardIndexTests: XCTestCase {
 
     func testDistinctCardsOrientationAndAmbiguity() throws {
         let first = group(), second = group(), shared = group(products: 2)
-        let index = try CardIndex(groups: [first, second, shared], thresholds: thresholds,
-                                  vectors: vector(0) + vector(1) + vector(2), regions: region + region + region)
+        let catalog = try CardCatalog(groups: [first, second, shared])
+        let index = try CardIndex(catalog: catalog, thresholds: thresholds,
+                                  vectors: vector(0) + vector(1) + vector(2), regions: region + region + region,
+                                  allowAutomatic: true)
         let miss = CardDescriptor(embedding: vector(8), regions: region)
         XCTAssertTrue(try index.match([miss]).choices.isEmpty)
         let match = try index.match([miss, CardDescriptor(embedding: vector(0), regions: region)])
@@ -48,42 +50,15 @@ final class CardIndexTests: XCTestCase {
         XCTAssertEqual(close.choices.count, 2)
         let wrongColors = CardDescriptor(embedding: vector(0), regions: [UInt8](repeating: 0, count: 160))
         XCTAssertFalse(try index.match([wrongColors]).automatic)
-        XCTAssertEqual(index.search("银行 借记卡", limit: 2).count, 2)
+        XCTAssertEqual(catalog.search("银行 借记卡", limit: 2).count, 2)
         XCTAssertThrowsError(try index.match([CardDescriptor(embedding: [], regions: [])]))
-        XCTAssertThrowsError(try CardIndex(groups: [first, first], thresholds: thresholds,
-                                           vectors: vector(0) + vector(1), regions: region + region))
-        XCTAssertThrowsError(try CardIndex(groups: [first], thresholds: thresholds,
-                                           vectors: Array(repeating: Float.nan, count: 384), regions: region))
-    }
-
-    func testFailedImportDoesNotReplaceEitherVersion() throws {
-        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: base) }
-        let library = CardPackLibrary(directory: base.appendingPathComponent("library"), bundled: nil)
-        let file = base.appendingPathComponent("input.purocards")
-        XCTAssertThrowsError(try library.load())
-        try fixture().write(to: file)
-        let first = try library.install(from: file)
-        let bytes = try fixture()
-        try bytes.write(to: file)
-        let next = try library.install(from: file)
-        XCTAssertNotEqual(first.url, next.url)
-        XCTAssertTrue(library.canRevert)
-        var corrupt = bytes
-        corrupt[corrupt.endIndex - 1] = 0
-        try corrupt.write(to: file)
-        XCTAssertThrowsError(try library.install(from: file))
-        try bytes.prefix(64).write(to: file)
-        XCTAssertThrowsError(try library.install(from: file))
-        try fixture(model: "wrong-encoder").write(to: file)
-        XCTAssertThrowsError(try library.install(from: file))
-        XCTAssertEqual(try library.load().url, next.url)
-        XCTAssertEqual(try library.revert().url, first.url)
-        XCTAssertFalse(library.canRevert)
-        let id = first.index.groups[0].artworkID
-        XCTAssertEqual(try first.imageData(for: id), Data([255, 216, 255, 217]))
-        XCTAssertThrowsError(try first.imageData(for: UUID().uuidString))
+        let suggestions = try CardIndex(catalog: catalog, thresholds: thresholds, vectors: index.vectors,
+                                        regions: index.regions, allowAutomatic: false)
+        XCTAssertFalse(try suggestions.match([CardDescriptor(embedding: vector(0), regions: region)]).automatic)
+        XCTAssertThrowsError(try CardCatalog(groups: [first, first]))
+        XCTAssertThrowsError(try CardIndex(catalog: CardCatalog(groups: [first]), thresholds: thresholds,
+                                           vectors: Array(repeating: Float.nan, count: 384), regions: region,
+                                           allowAutomatic: false))
     }
 
     private func vector(_ axis: Int) -> [Float] {
@@ -96,38 +71,11 @@ final class CardIndexTests: XCTestCase {
             CardArtChoice(artworkID: id, productID: UUID().uuidString, issuer: "银行", name: "样卡\($0)",
                           organization: "UnionPay", tier: "", isCredit: false, isPortrait: false)
         }
-        return CardArtGroup(artworkID: id, choices: choices, review: false, offset: 0, length: 4,
-                            imageHash: digest(Data([255, 216, 255, 217])))
+        return CardArtGroup(artworkID: id, choices: choices, review: false)
     }
 
     private func digest(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-    }
-
-    private func fixture(model: String = CardIndex.checkpoint) throws -> Data {
-        let sample = group()
-        let choices = try JSONSerialization.jsonObject(with: JSONEncoder().encode(sample.choices))
-        let info: [String: Any] = ["artworkID": sample.artworkID, "choices": choices, "review": false,
-                                   "offset": 0, "length": 4, "imageHash": sample.imageHash]
-        var vector = Data(count: 768)
-        vector[1] = 0x3c
-        let parts = [try JSONSerialization.data(withJSONObject: [info]), vector, Data(region), Data([255, 216, 255, 217])]
-        let names = ["catalog.json", "vectors.f16", "regions.u8", "art.dat"]
-        let files: [[String: Any]] = parts.enumerated().map { i, bytes in
-            ["name": names[i], "length": bytes.count, "sha256": digest(bytes)]
-        }
-        let manifest: [String: Any] = [
-            "model": model, "preprocess": CardIndex.preprocessing, "format": 1, "count": 1, "dimension": 384,
-            "snapshot": sample.imageHash, "scope": "all", "visibility": "local", "files": files,
-            "imageSet": sample.imageHash, "mapping": sample.imageHash, "thresholdVersion": "1234567890ab",
-            "thresholds": ["minimum": 0.65, "automatic": 0.96, "margin": 0.25, "regionWeight": 0.0]
-        ]
-        let header = try JSONSerialization.data(withJSONObject: manifest)
-        var payload = Data("PUROART1".utf8)
-        withUnsafeBytes(of: UInt32(header.count).littleEndian) { payload.append(contentsOf: $0) }
-        payload.append(header)
-        parts.forEach { payload.append($0) }
-        return payload
     }
 
     // Float32 little-endian output of encoder.CardEncoder on arange(...) % 256.

@@ -22,27 +22,21 @@ struct CardArtMatch: Sendable {
 }
 
 enum CardArtFailure: LocalizedError {
-    case missing, invalidPack, incompatible, missingArt, model, picture, noSpace
+    case incompatible, missingArt, model, picture
     var errorDescription: String? {
         switch self {
-        case .missing: "请先导入离线卡库，或暂不添加卡面"
-        case .invalidPack: "卡库文件不完整或校验失败，请重新选择"
         case .incompatible: "该卡库与当前识别模型不兼容，请使用配套版本"
         case .missingArt: "当前卡库中没有此卡面"
         case .model: "暂时无法加载识别模型，仍可手动查找"
         case .picture: "卡面不够清晰，请将银行卡正面完整放入框内"
-        case .noSpace: "设备可用空间不足，无法安装卡库"
         }
     }
 }
 
-struct CardArtGroup: Decodable, Sendable {
+struct CardArtGroup: Sendable {
     let artworkID: String
     let choices: [CardArtChoice]
     let review: Bool
-    let offset: Int
-    let length: Int
-    let imageHash: String
 }
 
 struct CardThresholds: Decodable, Sendable {
@@ -51,7 +45,7 @@ struct CardThresholds: Decodable, Sendable {
     let margin: Float
     let regionWeight: Float
 
-    // An imported pack cannot lower the safety floor or enable untested reranking.
+    // A service release cannot lower the safety floor or enable untested reranking.
     var valid: Bool {
         (0.65...1).contains(minimum) && (max(minimum, 0.96)...1).contains(automatic)
             && (0.25...1).contains(margin) && regionWeight == 0
@@ -63,22 +57,12 @@ struct CardDescriptor: Sendable {
     let regions: [UInt8]
 }
 
-struct CardIndex: Sendable {
-    static let checkpoint = "dinov2-s14-224-ae1e99fcefd5-v1"
-    static let preprocessing = "rgb-bilinear-center-127-cw-v1"
-    static let dimension = 384
-    static let regionCount = 160
-
+struct CardCatalog: Sendable {
     let groups: [CardArtGroup]
-    let thresholds: CardThresholds
-    let vectors: [Float]
-    let regions: [UInt8]
     let locations: [String: Int]
 
-    init(groups: [CardArtGroup], thresholds: CardThresholds, vectors: [Float], regions: [UInt8]) throws {
-        guard !groups.isEmpty, thresholds.valid,
-              vectors.count == groups.count * Self.dimension,
-              regions.count == groups.count * Self.regionCount else { throw CardArtFailure.invalidPack }
+    init(groups: [CardArtGroup]) throws {
+        guard !groups.isEmpty else { throw CardServiceError.invalid }
         var locations: [String: Int] = [:]
         for (i, group) in groups.enumerated() {
             guard locations.updateValue(i, forKey: group.artworkID) == nil,
@@ -91,15 +75,9 @@ struct CardIndex: Sendable {
                       [$0.name, $0.issuer, $0.tier, $0.organization].allSatisfy { field in
                           field.utf8.count <= 512 && field.rangeOfCharacter(from: .controlCharacters) == nil
                       }
-                  }) else { throw CardArtFailure.invalidPack }
-            let base = i * Self.dimension
-            let norm = vectors[base..<(base + Self.dimension)].reduce(Float(0)) { $0 + $1 * $1 }
-            guard (0.995...1.005).contains(norm) else { throw CardArtFailure.invalidPack }
+                  }) else { throw CardServiceError.invalid }
         }
         self.groups = groups
-        self.thresholds = thresholds
-        self.vectors = vectors
-        self.regions = regions
         self.locations = locations
     }
 
@@ -126,6 +104,47 @@ struct CardIndex: Sendable {
         }
         return result
     }
+}
+
+struct CardIndex: Sendable {
+    static let checkpoint = "dinov2-s14-224-ae1e99fcefd5-v1"
+    static let preprocessing = "rgb-bilinear-center-127-cw-v1"
+    static let dimension = 384
+    static let regionCount = 160
+
+    let groups: [CardArtGroup]
+    let thresholds: CardThresholds
+    let vectors: [Float]
+    let regions: [UInt8]
+    let allowAutomatic: Bool
+
+    init(catalog: CardCatalog, thresholds: CardThresholds, vectors: [Float], regions: [UInt8],
+         allowAutomatic: Bool) throws {
+        groups = catalog.groups
+        guard thresholds.valid, vectors.count == groups.count * Self.dimension,
+              regions.count == groups.count * Self.regionCount else { throw CardServiceError.invalid }
+        for i in groups.indices {
+            let base = i * Self.dimension
+            let norm = vectors[base..<(base + Self.dimension)].reduce(Float(0)) { $0 + $1 * $1 }
+            guard (0.995...1.005).contains(norm) else { throw CardServiceError.invalid }
+        }
+        self.thresholds = thresholds
+        self.vectors = vectors
+        self.regions = regions
+        self.allowAutomatic = allowAutomatic
+    }
+
+    static func decodeVectors(_ data: Data) -> [Float] {
+        data.withUnsafeBytes { bytes in
+            var result = [Float]()
+            result.reserveCapacity(data.count / 2)
+            for i in stride(from: 0, to: data.count, by: 2) {
+                let bits = UInt16(littleEndian: bytes.loadUnaligned(fromByteOffset: i, as: UInt16.self))
+                result.append(Float(Float16(bitPattern: bits)))
+            }
+            return result
+        }
+    }
 
     func match(_ queries: [CardDescriptor]) throws -> CardArtMatch {
         guard !queries.isEmpty, queries.allSatisfy({
@@ -151,7 +170,7 @@ struct CardIndex: Sendable {
         let candidates = nearest.filter { best[$0] >= thresholds.minimum }
         // A strong visual mismatch can veto an automatic result, never elevate a weak one.
         let local = localEvidence(row: top, query: queries[rotation[top]].regions)
-        let automatic = !winner.review && winner.choices.count == 1 &&
+        let automatic = allowAutomatic && !winner.review && winner.choices.count == 1 &&
             best[top] >= thresholds.automatic && difference >= thresholds.margin && local
         return CardArtMatch(automatic: automatic, choices: automatic ? winner.choices :
             candidates.prefix(3).flatMap { groups[$0].choices })

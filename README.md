@@ -93,7 +93,7 @@ cd Puro
 code .
 ```
 
-编辑后提交并推送：
+提交前请先查看[发布检查清单](docs/release-checklist.md)，确认已选中的新 Logo 包含在本次提交中。
 
 ```powershell
 git status
@@ -144,14 +144,14 @@ bash Scripts/test-ios.sh
 
 ## 把已验证的提交发到 TestFlight
 
-等 GitHub 上目标提交的检查变绿，确认 commit 一致后打 tag：
+打标签前，按[发布检查清单](docs/release-checklist.md)核对目标提交中的图标。启用 GitHub Actions 时，等待该提交的检查通过。将下方的 `build-N` 替换为新的构建标签。
 
 ```powershell
 git switch main
 git pull --ff-only
 git log -1 --oneline
-git tag build-1
-git push origin build-1
+git tag build-N
+git push origin build-N
 ```
 
 GitHub Actions 只做模拟器验证，从不上传 Apple；tag 会触发 Xcode Cloud 打包，在 App Store Connect → Xcode Cloud 里查看进度。

@@ -68,7 +68,8 @@ struct CardArtworkEditor: View {
                     ToolbarItem(placement: .primaryAction) { Button("编辑") { editingAccount = true } }
                 }
             }
-            .task(id: version.artworkID) {
+            .task(id: WalletArtworkCache.shared.revision) {
+                product = nil
                 guard let id = version.artworkID, let productID = version.productID else { return }
                 let choices = try? await CardArtStore.shared.products(for: id)
                 if !Task.isCancelled { product = choices?.first { $0.productID == productID } }

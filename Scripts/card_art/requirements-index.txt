@@ -1,4 +1,5 @@
 # CPython 3.11. CPU-only torch wheels are sufficient.
+-r requirements-publish.txt
 numpy==2.2.6
 Pillow==12.2.0
 safetensors==0.7.0
