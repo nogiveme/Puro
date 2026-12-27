@@ -80,8 +80,28 @@ struct CardOutline: Equatable, Sendable {
     }
 }
 
+enum CardFraming {
+    /// The format field of view is measured along the sensor's native horizontal
+    /// axis. Account for the preview's aspect-fill crop and both card orientations.
+    static func zoom(minimumFocusMM: Int, horizontalFOV: CGFloat, sensor: CGSize,
+                     viewport: CGSize, rotated: Bool, maximumZoom: CGFloat) -> CGFloat {
+        guard minimumFocusMM > 0, horizontalFOV > 0, horizontalFOV < 180,
+              sensor.width > 0, sensor.height > 0, viewport.width > 0, viewport.height > 0,
+              maximumZoom > 1 else { return 1 }
+        let width = rotated ? sensor.height : sensor.width
+        let height = rotated ? sensor.width : sensor.height
+        let projectedWidth = sensor.width * max(viewport.width / width, viewport.height / height)
+        let guideLength = max(CardOutline.guide(in: viewport, portrait: false).width,
+                              CardOutline.guide(in: viewport, portrait: true).height)
+        // Keep a standard 85.6 mm card within the guide at least 15% beyond near focus.
+        let fieldWidth = 2 * CGFloat(minimumFocusMM) * 1.15 * tan(horizontalFOV * .pi / 360)
+        let zoom = fieldWidth / 85.6 * (guideLength * 0.88 / projectedWidth)
+        return min(max(1, zoom), maximumZoom, 3)
+    }
+}
+
 enum ScanGuidance: String, Sendable, Error {
-    case align = "请将银行卡正面放在框内"
+    case align = "请将卡片正面放入框内，露出四角"
     case center = "请将卡片移到框中央，露出四角"
     case closer = "请将镜头靠近一些"
     case farther = "请将镜头稍微移远"
@@ -89,7 +109,8 @@ enum ScanGuidance: String, Sendable, Error {
     case angle = "请将镜头对正卡片"
     case dark = "光线太暗，请移到明亮处"
     case glare = "卡面有反光，请避开直射光"
-    case blur = "画面模糊，请保持镜头稳定"
+    case focusing = "正在对焦，请保持稳定"
+    case blur = "卡面模糊，请稍微拉远或轻点卡面"
     case back = "请翻到银行卡正面"
     case hold = "保持不动，即将自动拍摄"
     case capturing = "已拍摄，正在检查卡面"
@@ -128,12 +149,12 @@ struct CardCaptureGate {
         guard frame.width > 0, frame.height > 0 else { return reset(.align) }
         let areaFraction = card.area / (frame.width * frame.height)
         guard areaFraction <= 0.95 else { return reset(.farther) }
-        guard areaFraction >= 0.65 else { return reset(.closer) }
         guard abs(card.center.x - frame.midX) <= frame.width * 0.08,
               abs(card.center.y - frame.midY) <= frame.height * 0.08,
               card.corners.allSatisfy({ frame.contains($0) }) else { return reset(.center) }
-        guard focusStable else { return reset(.blur) }
+        guard focusStable else { return reset(.focusing) }
         if let issue = quality() { return reset(issue) }
+        guard areaFraction >= 0.36 else { return reset(.closer) }
 
         let threshold = min(frame.width, frame.height) * 0.02
         if let anchor, time > last, time - last <= 0.25,

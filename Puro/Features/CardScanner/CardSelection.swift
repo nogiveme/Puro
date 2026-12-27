@@ -76,19 +76,18 @@ struct CardCandidate: Identifiable, Sendable {
 
 struct CardPurpose: Sendable {
     let issuer: String
-    let expected: AssetCategory?
+    let expected: AssetCategory
 
     enum Outcome: Equatable {
-        case accept, wrongKind, wrongIssuer, askCredit, confirmChange
+        case accept, wrongKind, wrongIssuer
     }
 
     func check(_ selection: CardSelection) -> Outcome {
-        if let expected, expected != selection.category { return .wrongKind }
+        if expected != selection.category { return .wrongKind }
         let namedBank = CardIssuer.normalized(issuer)
         if !namedBank.isEmpty, namedBank != selection.issuer {
-            return expected == nil ? .confirmChange : .wrongIssuer
+            return .wrongIssuer
         }
-        if expected == nil && selection.category == .liability { return .askCredit }
         return .accept
     }
 }

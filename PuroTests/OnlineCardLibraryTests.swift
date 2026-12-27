@@ -10,6 +10,7 @@ private actor MockCardServer: CardTransport {
 
     func serve(_ name: String, _ data: Data) { objects[name] = data }
     func useNotModified() { unchanged = true }
+    func object(_ name: String) -> Data? { objects[name] }
 
     func fetch(_ request: CardRequest) async throws -> CardResponse {
         requests.append(request)
@@ -43,13 +44,23 @@ private struct TestCardRelease {
             publicKey: privateKey.publicKey.rawRepresentation.base64EncodedString())!
     }
 
-    func library(time: Date? = nil, transport: MockCardServer? = nil) -> OnlineCardLibrary {
+    func library(time: Date? = nil, transport: MockCardServer? = nil, bundledIndex: URL? = nil) -> OnlineCardLibrary {
         let instant = time ?? now
         return OnlineCardLibrary(configuration: config, storage: storage, wifiOnly: true,
-                                 transport: transport ?? server, clock: { instant })
+                                 bundledIndex: bundledIndex, transport: transport ?? server, clock: { instant })
     }
 
-    func release(issued: Int = 0, revoke: Bool = false, incompatible: Bool = false) async throws -> Data {
+    func makeBundle() async throws -> URL {
+        let files = ["manifest": try await release(), "catalog": await server.object("catalog.json")!,
+                     "vectors": await server.object("vectors.f16")!, "regions": await server.object("regions.u8")!]
+        let url = directory.appendingPathComponent("CardArtIndex.plist")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try PropertyListEncoder().encode(files).write(to: url)
+        return url
+    }
+
+    func release(issued: Int = 0, revoke: Bool = false, incompatible: Bool = false,
+                 regionValue: UInt8 = 80) async throws -> Data {
         func file(_ name: String, _ data: Data) -> [String: Any] {
             ["name": name, "bytes": data.count, "sha256": CardDigest.of(data)]
         }
@@ -64,7 +75,7 @@ private struct TestCardRelease {
         let catalog = try JSONSerialization.data(withJSONObject: [row])
         var vectors = Data(repeating: 0, count: CardIndex.dimension * 2)
         vectors[1] = 0x3c // Little-endian Float16(1).
-        let regions = Data(repeating: 80, count: CardIndex.regionCount)
+        let regions = Data(repeating: regionValue, count: CardIndex.regionCount)
         let recognition: [String: Any] = [
             "model": incompatible ? "other" : CardIndex.checkpoint, "preprocess": CardIndex.preprocessing,
             "dimension": CardIndex.dimension, "thresholdVersion": "0123456789ab",
@@ -92,14 +103,95 @@ private struct TestCardRelease {
 }
 
 final class OnlineCardLibraryTests: XCTestCase {
-    func testAppContainsServiceConfigurationWithoutPrivateAssets() throws {
+    func testAppContainsServiceConfigurationWithoutPrivateAssets() async throws {
         let config = try XCTUnwrap(CardServiceConfiguration.bundled())
         XCTAssertEqual(config.base.scheme, "https")
         XCTAssertEqual(config.base.appendingPathComponent("manifest.json").path, "/v1/card-art/manifest.json")
         XCTAssertEqual(config.publicKey.count, 32)
+        let url = try XCTUnwrap(Bundle.main.url(forResource: "CardArtIndex", withExtension: "plist"))
+        let seed = try BundledCardIndex(url: url, key: config.publicKey, now: .now)
+        XCTAssertEqual(seed.resources.count, 3)
+        let all = seed.catalog.catalog.groups.flatMap(\.choices)
+        let debit = seed.catalog.catalog.search("", kind: .debit, limit: all.count)
+        let credit = seed.catalog.catalog.search("", kind: .credit, limit: all.count)
+        XCTAssertFalse(debit.isEmpty)
+        XCTAssertFalse(credit.isEmpty)
+        XCTAssertEqual(debit, all.filter { !$0.isCredit })
+        XCTAssertEqual(credit, all.filter(\.isCredit))
+        let fixture = TestCardRelease()
+        defer { fixture.cleanup() }
+        let library = OnlineCardLibrary(configuration: config, storage: fixture.storage, wifiOnly: true,
+                                        bundledIndex: url, transport: fixture.server)
+        let index = try await library.recognitionIndex()
+        XCTAssertEqual(index.groups.count, seed.catalog.entries.count)
+        XCTAssertEqual(index.groups.flatMap(\.choices), all)
         for name in ["r2.env", "signing.pem", "cards.sqlite3", "vectors.f16", "regions.u8"] {
             XCTAssertNil(Bundle.main.url(forResource: name, withExtension: nil))
         }
+    }
+
+    func testFreshInstallHasLocalIndexEvenAfterOnlineExpiry() async throws {
+        let fixture = TestCardRelease()
+        defer { fixture.cleanup() }
+        let url = try await fixture.makeBundle()
+        let offline = MockCardServer()
+        let library = fixture.library(time: fixture.now.addingTimeInterval(30 * 86_400),
+                                      transport: offline, bundledIndex: url)
+        let catalog = await library.cachedSnapshot()
+        XCTAssertEqual(catalog?.catalog.search("联调", kind: .debit, limit: 1).count, 1)
+        let index = try await library.recognitionIndex()
+        XCTAssertEqual(index.groups.count, 1)
+        XCTAssertEqual(index.vectors.first, 1)
+        XCTAssertEqual(index.regions.first, 80)
+        let requests = await offline.requests
+        XCTAssertTrue(requests.allSatisfy { $0.url.lastPathComponent == "manifest.json" })
+        XCTAssertEqual(fixture.storage.indexBytes, 0)
+        XCTAssertThrowsError(try BundledCardIndex(url: url, key: Data(repeating: 0, count: 32), now: fixture.now))
+    }
+
+    func testBundleDoesNotUndoRevocationAndIncompleteUpdateDoesNotDisplaceIt() async throws {
+        let fixture = TestCardRelease()
+        defer { fixture.cleanup() }
+        let url = try await fixture.makeBundle()
+        let library = fixture.library(bundledIndex: url)
+        let initial = await library.status()
+        _ = try await fixture.release(issued: 1, regionValue: 81)
+        await fixture.server.serve("regions.u8", Data())
+        do {
+            try await library.refresh()
+            XCTFail("Partial release was accepted")
+        } catch CardServiceError.invalid {}
+        let preserved = await library.status()
+        XCTAssertEqual(preserved.releaseID, initial.releaseID)
+        _ = try await fixture.release(issued: 2, revoke: true)
+        do {
+            try await library.refresh()
+            XCTFail("Invalid replacement was accepted")
+        } catch CardServiceError.invalid {}
+        let restart = fixture.library(time: fixture.now.addingTimeInterval(86_400), bundledIndex: url)
+        let revoked = await restart.cachedSnapshot()
+        XCTAssertNil(revoked)
+    }
+
+    func testRefreshReusesBundledFeaturesAndRestoresUpdatedIndexOffline() async throws {
+        let fixture = TestCardRelease()
+        defer { fixture.cleanup() }
+        let url = try await fixture.makeBundle()
+        let library = fixture.library(bundledIndex: url)
+        try await library.refresh()
+        let first = await fixture.server.requests
+        XCTAssertEqual(first.map(\.url.lastPathComponent), ["manifest.json"])
+        _ = try await fixture.release(issued: 1, regionValue: 81)
+        try await library.refresh()
+        let updates = await fixture.server.requests
+        XCTAssertEqual(updates.dropFirst().map(\.url.lastPathComponent), ["manifest.json", "catalog.json", "regions.u8"])
+        let offline = MockCardServer()
+        let restored = fixture.library(transport: offline, bundledIndex: url)
+        let updated = try await restored.recognitionIndex()
+        XCTAssertEqual(updated.regions.first, 81)
+        let expired = fixture.library(time: fixture.now.addingTimeInterval(7200), transport: offline, bundledIndex: url)
+        let baseline = try await expired.recognitionIndex()
+        XCTAssertEqual(baseline.regions.first, 80)
     }
 
     func testLazyDownloadsCoalescingAndOfflineReuse() async throws {
@@ -108,7 +200,7 @@ final class OnlineCardLibraryTests: XCTestCase {
         _ = try await fixture.release()
         let library = fixture.library()
         let snapshot = try await library.snapshot()
-        let id = try XCTUnwrap(snapshot.catalog.search("联调", limit: 40).first?.artworkID)
+        let id = try XCTUnwrap(snapshot.catalog.search("联调", kind: .debit, limit: 40).first?.artworkID)
         let first = await fixture.server.requests
         XCTAssertEqual(first.map(\.url.lastPathComponent), ["manifest.json", "catalog.json"])
         XCTAssertEqual(first.first?.url.absoluteString, "https://cards.example.com/v1/card-art/manifest.json")
@@ -143,7 +235,7 @@ final class OnlineCardLibraryTests: XCTestCase {
         _ = try await fixture.release(incompatible: true)
         let library = fixture.library()
         let snapshot = try await library.snapshot()
-        XCTAssertEqual(snapshot.catalog.search("银行", limit: 40).count, 1)
+        XCTAssertEqual(snapshot.catalog.search("银行", kind: .debit, limit: 40).count, 1)
         do {
             _ = try await library.recognitionIndex()
             XCTFail("Unknown model was accepted")

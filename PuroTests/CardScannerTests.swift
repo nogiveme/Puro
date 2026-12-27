@@ -36,7 +36,8 @@ final class CardScannerTests: XCTestCase {
 
     func testFocusMotionGeometryAndFrameGapRestartHold() {
         var gate = CardCaptureGate()
-        XCTAssertEqual(measure(&gate, 0, rect: card(scale: 0.70))?.guidance, .closer)
+        XCTAssertEqual(measure(&gate, 0, rect: card(scale: 0.50))?.guidance, .closer)
+        XCTAssertEqual(measure(&gate, 0, rect: card(scale: 0.70))?.guidance, .hold)
         XCTAssertEqual(measure(&gate, 0, rect: card(scale: 0.99))?.guidance, .farther)
         XCTAssertEqual(measure(&gate, 0, rect: card().offsetBy(dx: 30, dy: 0))?.guidance, .center)
         XCTAssertEqual(measure(&gate, 0, rect: CGRect(x: 10, y: 10, width: 200, height: 200))?.guidance, .angle)
@@ -45,7 +46,7 @@ final class CardScannerTests: XCTestCase {
         XCTAssertEqual(multiple?.guidance, .multiple)
         _ = measure(&gate, 0.10)
         _ = measure(&gate, 0.21)
-        XCTAssertEqual(measure(&gate, 0.31, stable: false)?.guidance, .blur)
+        XCTAssertEqual(measure(&gate, 0.31, stable: false)?.guidance, .focusing)
         XCTAssertEqual(measure(&gate, 0.41)?.fraction, 0)
         _ = measure(&gate, 0.51)
         XCTAssertEqual(measure(&gate, 0.61, rect: card().offsetBy(dx: 7, dy: 0))?.fraction, 0)
@@ -53,6 +54,25 @@ final class CardScannerTests: XCTestCase {
         XCTAssertEqual(measure(&gate, 1.1, manual: true, issue: .glare)?.guidance, .glare)
         XCTAssertFalse(gate.fired)
         XCTAssertEqual(measure(&gate, 1.2, manual: true)?.guidance, .capturing)
+    }
+
+    func testNearFocusUsesFormatAndHardwareLimitsAndDoesNotChaseBlur() {
+        func zoom(_ mm: Int, _ limit: CGFloat = 8, landscape: Bool = false) -> CGFloat {
+            CardFraming.zoom(minimumFocusMM: mm, horizontalFOV: 70,
+                             sensor: CGSize(width: 4032, height: 3024),
+                             viewport: landscape ? CGSize(width: 520, height: 390) : size,
+                             rotated: !landscape, maximumZoom: limit)
+        }
+        XCTAssertEqual(zoom(-1), 1)
+        XCTAssertEqual(zoom(40), 1)
+        XCTAssertGreaterThan(zoom(150), zoom(100))
+        XCTAssertEqual(zoom(150), zoom(150, landscape: true), accuracy: 0.01)
+        XCTAssertEqual(zoom(200, 1.5), 1.5)
+        XCTAssertEqual(zoom(500), 3)
+        var gate = CardCaptureGate()
+        XCTAssertEqual(measure(&gate, 0, rect: card(scale: 0.5), manual: true, issue: .blur)?.guidance, .blur)
+        XCTAssertFalse(gate.fired)
+        XCTAssertEqual(measure(&gate, 0.1, rect: card(scale: 0.7), manual: true)?.guidance, .capturing)
     }
 
     func testMinimumSampleCountAndAspectFillMapping() {
@@ -111,16 +131,20 @@ final class CardScannerTests: XCTestCase {
         XCTAssertEqual(replace.check(CardSelection(debit)), .accept)
         XCTAssertEqual(replace.check(CardSelection(credit)), .wrongKind)
         XCTAssertEqual(replace.check(CardSelection(other)), .wrongIssuer)
-        let create = CardPurpose(issuer: "建设银行", expected: nil)
-        XCTAssertEqual(create.check(CardSelection(credit)), .askCredit)
-        XCTAssertEqual(create.check(CardSelection(other)), .confirmChange)
+        let create = CardPurpose(issuer: "", expected: .liability)
+        XCTAssertEqual(create.check(CardSelection(credit)), .accept)
+        XCTAssertEqual(create.check(CardSelection(other)), .wrongKind)
     }
 }
 
 @MainActor
 final class WalletAccountTests: XCTestCase {
     func testVirtualBalancesBrokerCashAndDebtHaveSeparateRules() {
+        XCTAssertNil(WalletSection.virtual.cardKind)
+        XCTAssertEqual(WalletSection.debit.cardKind, .debit)
+        XCTAssertEqual(WalletSection.credit.cardKind, .credit)
         for kind in WalletTemplateKind.allCases {
+            XCTAssertNotNil(InstitutionCatalog.preset(named: kind.institution))
             let account = AssetAccount(name: kind.title, category: .liquid, institution: kind.institution)
             XCTAssertEqual(WalletTemplateKind(institution: account.institution), kind)
             XCTAssertTrue(WalletSection.virtual.contains(account))

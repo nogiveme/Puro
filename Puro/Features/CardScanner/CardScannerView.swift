@@ -2,24 +2,34 @@ import SwiftUI
 import PhotosUI
 
 struct CardScannerView: View {
-    var expectedIssuer = ""
-    var expectedType: AssetCategory?
-    var initialMode: CardScannerMode = .camera
-    var onSkip: (() -> Void)?
+    let expectedIssuer: String
+    let kind: CardKind
+    let initialMode: CardScannerMode
+    let onSkip: (() -> Void)?
     let onChoose: (CardSelection) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
     @Environment(PrivacyManager.self) private var privacy: PrivacyManager?
-    @State private var scanner = CardScanModel()
+    @State private var scanner: CardScanModel
     @State private var started = false
     @State private var choosingPhoto = false
     @State private var image: PhotosPickerItem?
     @State private var pending: CardSelection?
 
+    init(expectedIssuer: String = "", kind: CardKind, initialMode: CardScannerMode = .camera,
+         onSkip: (() -> Void)? = nil, onChoose: @escaping (CardSelection) -> Void) {
+        self.expectedIssuer = expectedIssuer
+        self.kind = kind
+        self.initialMode = initialMode
+        self.onSkip = onSkip
+        self.onChoose = onChoose
+        _scanner = State(initialValue: CardScanModel(kind: kind))
+    }
+
     private var visible: Bool { scenePhase == .active && privacy?.isLocked != true }
-    private var purpose: CardPurpose { CardPurpose(issuer: expectedIssuer, expected: expectedType) }
+    private var purpose: CardPurpose { CardPurpose(issuer: expectedIssuer, expected: kind == .credit ? .liability : .liquid) }
 
     var body: some View {
         GeometryReader { size in
@@ -78,7 +88,7 @@ struct CardScannerView: View {
         case .preparing, .camera, .reading, .album, .realign:
             CardViewfinder(scanner: scanner, cancel: close, album: openAlbum)
         case .catalog:
-            CardCatalogView(issuer: expectedIssuer, choose: choose, camera: { scanner.open() },
+            CardCatalogView(issuer: expectedIssuer, kind: kind, choose: choose, camera: { scanner.open() },
                             skip: skip, close: close)
         case .review(let options):
             CardReviewView(candidates: options, choose: choose, rescan: { scanner.open() },
@@ -180,20 +190,10 @@ struct CardScannerView: View {
 
     private func decision(_ selected: CardSelection) -> Alert {
         let outcome = purpose.check(selected)
-        if outcome == .wrongKind || outcome == .wrongIssuer {
-            let type = expectedType == .liability ? "信用卡" : "借记卡"
-            let detail = outcome == .wrongKind
-                ? "此处只能使用\(type)卡面，请核对卡片类型后重新选择。"
-                : "所选卡面属于\(selected.issuer)，与原发卡行\(expectedIssuer)不符，原卡面已保留。"
-            return Alert(title: Text("请核对卡面"), message: Text(detail), dismissButton: .default(Text("重新选择")))
-        }
-        let credit = selected.category == .liability
-        let detail = credit
-            ? "\(selected.issuer) · \(selected.name)\n将进入信用卡欠款表单，待还金额不计入流动资金。"
-            : "将发卡行从\(expectedIssuer)改为\(selected.issuer)？"
-        return Alert(title: Text(credit ? "这是一张信用卡" : "发卡行不同"), message: Text(detail),
-                     primaryButton: .default(Text(credit ? "去记负债" : "确认更换")) { finish(selected) },
-                     secondaryButton: .cancel(Text("重新选择")))
+        let detail = outcome == .wrongKind
+            ? "此处只能使用\(kind.rawValue)卡面，请核对卡片类型后重新选择。"
+            : "所选卡面属于\(selected.issuer)，与原发卡行\(expectedIssuer)不符，请重新选择。"
+        return Alert(title: Text("请核对卡面"), message: Text(detail), dismissButton: .default(Text("重新选择")))
     }
 }
 
@@ -212,7 +212,7 @@ private struct CardViewfinder: View {
             HStack {
                 Button(action: cancel) { circle("xmark") }.accessibilityLabel("取消拍摄")
                 Spacer()
-                Text("拍摄银行卡").appFont(16, weight: .semibold)
+                Text("拍摄\(scanner.kind.rawValue)").appFont(16, weight: .semibold)
                 Spacer()
                 Button(action: scanner.toggleTorch) { circle(scanner.torchOn ? "bolt.fill" : "bolt.slash") }
                     .disabled(!scanner.hasTorch || !ready)
@@ -233,9 +233,7 @@ private struct CardViewfinder: View {
                         ProgressView().tint(.white)
                         switch scanner.screen {
                         case .preparing:
-                            let bytes = scanner.downloadBytes
-                            let size = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
-                            Text(bytes > 0 ? "正在下载识别索引（约\(size)）" : "正在准备本机识别…")
+                            Text("正在准备本机识别…")
                                 .appFont(14).multilineTextAlignment(.center).offset(y: 38)
                         case .reading, .album:
                             Text("正在本机匹配卡面…").appFont(14).offset(y: 38)
@@ -331,7 +329,7 @@ private struct CardGuide: View {
                     .background(.black.opacity(0.60), in: Capsule())
                 Spacer()
                 if frame.minY > 65 {
-                    Text("保持稳定后自动拍摄").appFont(13).shadow(radius: 4)
+                    Text("轻点卡面可对焦，稳定后自动拍摄").appFont(13).shadow(radius: 4)
                 }
             }
             .multilineTextAlignment(.center)

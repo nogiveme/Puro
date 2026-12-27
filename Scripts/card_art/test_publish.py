@@ -3,12 +3,14 @@
 import base64
 import json
 from pathlib import Path
+import plistlib
 import struct
 import tempfile
 import unittest
 from unittest.mock import patch
 
 from cryptography.exceptions import InvalidSignature
+from bundle import bundle
 import publish
 
 
@@ -31,6 +33,23 @@ class PublishTests(unittest.TestCase):
 
     def rows(self):
         return json.loads(next(self.base.glob("files/*/catalog.json")).read_bytes())
+
+    def test_app_index_only_contains_verified_public_parts(self):
+        doc = self.build()
+        config = self.folder / "CardArtService.json"
+        config.write_text(json.dumps({"publicKey": self.pub.read_text().strip()}))
+        output = bundle(self.root, config)
+        saved = output.read_bytes()
+        data = plistlib.loads(saved)
+        self.assertEqual(set(data), {"manifest", "catalog", "vectors", "regions"})
+        self.assertEqual(data["manifest"], (self.base / "manifest.json").read_bytes())
+        self.assertEqual(json.loads(data["catalog"]), self.rows())
+        for part in ("vectors", "regions"):
+            self.assertEqual(publish.sha(data[part]), doc["recognition"][part]["sha256"])
+        config.write_text(json.dumps({"publicKey": base64.b64encode(bytes(32)).decode()}))
+        with self.assertRaises(InvalidSignature):
+            bundle(self.root, config)
+        self.assertEqual(output.read_bytes(), saved)
 
     def test_keygen_does_not_replace_keys(self):
         old = self.pem.read_bytes()

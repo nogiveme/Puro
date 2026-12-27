@@ -37,39 +37,66 @@ final class CardIndexTests: XCTestCase {
                                   vectors: vector(0) + vector(1) + vector(2), regions: region + region + region,
                                   allowAutomatic: true)
         let miss = CardDescriptor(embedding: vector(8), regions: region)
-        XCTAssertTrue(try index.match([miss]).choices.isEmpty)
-        let match = try index.match([miss, CardDescriptor(embedding: vector(0), regions: region)])
+        XCTAssertTrue(try index.match([miss], kind: .debit).choices.isEmpty)
+        let match = try index.match([miss, CardDescriptor(embedding: vector(0), regions: region)], kind: .debit)
         XCTAssertTrue(match.automatic)
         XCTAssertEqual(match.choices, first.choices)
-        let ambiguous = try index.match([CardDescriptor(embedding: vector(2), regions: region)])
+        let ambiguous = try index.match([CardDescriptor(embedding: vector(2), regions: region)], kind: .debit)
         XCTAssertEqual(ambiguous.choices.count, 2)
         XCTAssertFalse(ambiguous.automatic)
         let close = try index.match([CardDescriptor(embedding: vector(1), regions: region),
-                                     CardDescriptor(embedding: vector(0), regions: region)])
+                                     CardDescriptor(embedding: vector(0), regions: region)], kind: .debit)
         XCTAssertFalse(close.automatic)
         XCTAssertEqual(close.choices.count, 2)
         let wrongColors = CardDescriptor(embedding: vector(0), regions: [UInt8](repeating: 0, count: 160))
-        XCTAssertFalse(try index.match([wrongColors]).automatic)
-        XCTAssertEqual(catalog.search("银行 借记卡", limit: 2).count, 2)
-        XCTAssertThrowsError(try index.match([CardDescriptor(embedding: [], regions: [])]))
+        XCTAssertFalse(try index.match([wrongColors], kind: .debit).automatic)
+        XCTAssertEqual(catalog.search("银行 借记卡", kind: .debit, limit: 2).count, 2)
+        XCTAssertThrowsError(try index.match([CardDescriptor(embedding: [], regions: [])], kind: .debit))
         let suggestions = try CardIndex(catalog: catalog, thresholds: thresholds, vectors: index.vectors,
                                         regions: index.regions, allowAutomatic: false)
-        XCTAssertFalse(try suggestions.match([CardDescriptor(embedding: vector(0), regions: region)]).automatic)
+        XCTAssertFalse(try suggestions.match([CardDescriptor(embedding: vector(0), regions: region)], kind: .debit).automatic)
         XCTAssertThrowsError(try CardCatalog(groups: [first, first]))
         XCTAssertThrowsError(try CardIndex(catalog: CardCatalog(groups: [first]), thresholds: thresholds,
                                            vectors: Array(repeating: Float.nan, count: 384), regions: region,
                                            allowAutomatic: false))
     }
 
+    func testKindAppliesBeforePagingAndToEachSharedProduct() throws {
+        let credit = group(credit: true)
+        let debit = group()
+        let shared = group(products: 2, credit: true, mixed: true)
+        let catalog = try CardCatalog(groups: [credit, debit, shared])
+        XCTAssertEqual(catalog.search("", kind: .debit, limit: 1), debit.choices)
+        XCTAssertEqual(catalog.search("银行", kind: .credit, limit: 10), credit.choices + [shared.choices[0]])
+        XCTAssertTrue(catalog.search("信用卡", kind: .debit, limit: 10).isEmpty)
+        let index = try CardIndex(catalog: catalog, thresholds: thresholds,
+                                  vectors: vector(0) + vector(1) + vector(2), regions: region + region + region,
+                                  allowAutomatic: true)
+        let design = CardDescriptor(embedding: vector(2), regions: region)
+        let match = try index.match([design], kind: .credit)
+        XCTAssertEqual(match.choices, [shared.choices[0]])
+        XCTAssertFalse(match.automatic)
+        XCTAssertEqual(try index.match([design], kind: .debit).choices, [shared.choices[1]])
+        var other = vector(0)
+        other[0] = 0.75
+        other[1] = sqrt(1 - other[0] * other[0])
+        let query = CardDescriptor(embedding: other, regions: region)
+        XCTAssertThrowsError(try index.match([query], kind: .debit)) { error in
+            guard case CardArtFailure.wrongKind(.debit) = error else { return XCTFail("Expected a type error") }
+        }
+        XCTAssertEqual(try index.match([query], kind: .credit).choices, credit.choices)
+    }
+
     private func vector(_ axis: Int) -> [Float] {
         (0..<384).map { $0 == axis ? 1 : 0 }
     }
 
-    private func group(products: Int = 1) -> CardArtGroup {
+    private func group(products: Int = 1, credit: Bool = false, mixed: Bool = false) -> CardArtGroup {
         let id = UUID().uuidString
         let choices = (0..<products).map {
             CardArtChoice(artworkID: id, productID: UUID().uuidString, issuer: "银行", name: "样卡\($0)",
-                          organization: "UnionPay", tier: "", isCredit: false, isPortrait: false)
+                          organization: "UnionPay", tier: "", isCredit: mixed && $0 > 0 ? !credit : credit,
+                          isPortrait: false)
         }
         return CardArtGroup(artworkID: id, choices: choices, review: false)
     }

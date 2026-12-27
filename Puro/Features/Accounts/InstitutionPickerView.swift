@@ -9,6 +9,7 @@ enum InstitutionSelection {
 /// 机构选择列表：搜索框 + 图标列表，顶部始终保留“自定义”入口。
 struct InstitutionPickerView: View {
     let currentName: String
+    var excludeWallets = false
     let onSelect: (InstitutionSelection) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -21,9 +22,9 @@ struct InstitutionPickerView: View {
     }
 
     private var filteredPresets: [InstitutionPreset] {
-        guard !trimmedQuery.isEmpty else { return InstitutionCatalog.presets }
         return InstitutionCatalog.presets.filter {
-            $0.name.localizedCaseInsensitiveContains(trimmedQuery)
+            (!excludeWallets || WalletTemplateKind(institution: $0.name) == nil) &&
+                (trimmedQuery.isEmpty || $0.name.localizedCaseInsensitiveContains(trimmedQuery))
         }
     }
 
@@ -67,6 +68,7 @@ struct InstitutionPickerView: View {
                             .shadow(color: Color.black.opacity(0.05), radius: 16, x: 0, y: 8)
                         }
                         .buttonStyle(.plain)
+                        .disabled(excludeWallets && WalletTemplateKind(institution: trimmedQuery) != nil)
 
                         VStack(spacing: 0) {
                             ForEach(filteredPresets) { preset in
@@ -122,7 +124,7 @@ struct InstitutionPickerView: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 14))
                 .foregroundStyle(Color.appSecondaryText)
-            TextField("搜索银行或支付机构", text: $query)
+            TextField(excludeWallets ? "搜索银行" : "搜索银行或支付机构", text: $query)
                 .appFont(15)
                 .foregroundStyle(Color.appPrimaryText)
                 .textInputAutocapitalization(.never)

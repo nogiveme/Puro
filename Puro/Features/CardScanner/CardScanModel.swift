@@ -14,6 +14,7 @@ enum CardScanIssue {
     case unavailable
     case catalog(String)
     case photo(ScanGuidance)
+    case wrongKind(CardKind)
     case unknown
 
     var title: String {
@@ -21,7 +22,9 @@ enum CardScanIssue {
         case .permission: "未开启相机权限"
         case .unavailable: "相机暂时不可用"
         case .catalog: "无法开始识别"
+        case .photo(.blur): "卡面不够清晰"
         case .photo(let problem): problem.rawValue
+        case .wrongKind(let kind): "此处仅支持\(kind.rawValue)"
         case .unknown: "暂未找到匹配的卡面"
         }
     }
@@ -32,6 +35,7 @@ enum CardScanIssue {
         case .unavailable: "请检查相机是否正被占用，也可以从相册选择单张卡片。"
         case .catalog(let message): message
         case .photo: "请拍摄一张银行卡正面，露出四个角。"
+        case .wrongKind: "请核对卡片类型，或返回对应的分类添加卡片。"
         case .unknown: "可以按银行或卡产品查找，也可以先记账，之后再补充卡面。"
         }
     }
@@ -51,12 +55,14 @@ final class CardScanModel {
     private(set) var progress = CardCaptureProgress(guidance: .align)
     private(set) var hasTorch = false
     private(set) var torchOn = false
-    private(set) var downloadBytes: Int64 = 0
+    let kind: CardKind
     var suggestion: CardSelection?
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var generation = UUID()
     @ObservationIgnored private var retrying = false
     @ObservationIgnored private var albumOrigin: Screen?
+
+    init(kind: CardKind) { self.kind = kind }
 
     func stop() {
         generation = UUID()
@@ -64,7 +70,6 @@ final class CardScanModel {
         work = nil
         camera?.stop()
         camera = nil
-        downloadBytes = 0
         suggestion = nil
         hasTorch = false
         torchOn = false
@@ -89,7 +94,7 @@ final class CardScanModel {
         let store = CardArtStore.shared
         let details = await store.details()
         try Task.checkCancellation()
-        if details.online && details.onlineCount == 0 { try await store.refresh() }
+        if details.configured && details.count == 0 { try await store.refresh() }
     }
 
     func libraryChanged() {
@@ -111,9 +116,6 @@ final class CardScanModel {
         work = Task { [weak self] in
             do {
                 if case .message(.catalog) = previous { try await Self.retryMissingCatalog() }
-                let bytes = await CardArtStore.shared.recognitionDownloadBytes()
-                guard self?.generation == token else { return }
-                self?.downloadBytes = bytes
                 try await CardArtStore.shared.prepare()
                 try Task.checkCancellation()
                 if let presentAlbum {
@@ -177,9 +179,10 @@ final class CardScanModel {
         screen = fromAlbum ? .album : .reading
         let token = generation
         let revision = WalletArtworkCache.shared.revision
+        let kind = self.kind
         work = Task { [weak self] in
             do {
-                let result = try await Self.match(data: data, fromAlbum: fromAlbum)
+                let result = try await Self.match(data: data, fromAlbum: fromAlbum, kind: kind)
                 guard let self, self.generation == token else { return }
                 guard revision == WalletArtworkCache.shared.revision else { throw CardServiceError.outOfDate }
                 work = nil
@@ -192,7 +195,9 @@ final class CardScanModel {
             } catch {
                 guard let self, self.generation == token else { return }
                 work = nil
-                if error is CardArtFailure || error is CardServiceError {
+                if case CardArtFailure.wrongKind(let expected) = error {
+                    screen = .message(.wrongKind(expected))
+                } else if error is CardArtFailure || error is CardServiceError {
                     screen = .message(.catalog(error.localizedDescription))
                 } else if !fromAlbum, !retrying, let issue = error as? ScanGuidance {
                     // Re-arm once for a failed high-resolution quality check,
@@ -211,14 +216,14 @@ final class CardScanModel {
     }
 
     private nonisolated static func match(
-        data: @Sendable () async throws -> Data, fromAlbum: Bool
+        data: @Sendable () async throws -> Data, fromAlbum: Bool, kind: CardKind
     ) async throws -> CardArtMatch {
         try Task.checkCancellation()
         let bytes = try await data()
         try Task.checkCancellation()
         let image = try autoreleasepool { try CardImaging.extract(bytes, fromAlbum: fromAlbum) }
         try Task.checkCancellation()
-        return try await CardArtStore.shared.match(image)
+        return try await CardArtStore.shared.match(image, kind: kind)
     }
 
     func noneMatched() {

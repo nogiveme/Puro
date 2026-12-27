@@ -2,12 +2,11 @@ import Foundation
 import CryptoKit
 
 enum CardServiceError: LocalizedError, Equatable {
-    case unconfigured, disabled, invalid, expired, unavailable, retired, disconnected, outOfDate
+    case unconfigured, invalid, expired, unavailable, retired, disconnected, outOfDate
 
     var errorDescription: String? {
         switch self {
         case .unconfigured: "此版本尚未配置在线卡面服务，可以先记账。"
-        case .disabled: "请在「卡面与存储」中启用在线卡面，也可以先记账。"
         case .invalid: "卡面资源未通过校验，请稍后重试。"
         case .expired: "在线卡库已过期，请联网更新。"
         case .unavailable: "暂未取得卡面，请稍后重试或先记账。"
@@ -159,11 +158,11 @@ struct OnlineCardCatalog: Sendable {
     let entries: [Entry]
     let expiry: Date
 
-    init(manifest: CardServiceManifest, data: Data) throws {
+    init(manifest: CardServiceManifest, data: Data, bundled: Bool = false) throws {
         guard manifest.catalog.matches(data),
               let rows = try? JSONDecoder().decode([Entry].self, from: data),
               rows.count == manifest.count else { throw CardServiceError.invalid }
-        var end = manifest.expiresAt
+        var end = bundled ? Date.distantFuture : manifest.expiry
         var lastID = ""
         var products = Set<String>()
         for row in rows {
@@ -175,18 +174,43 @@ struct OnlineCardCatalog: Sendable {
             else { throw CardServiceError.invalid }
             lastID = row.artworkID
             // Refresh the whole signed snapshot before its first individual grant expires.
-            if let until = row.availableUntil { end = min(end, until) }
+            if let until = row.availableUntil { end = min(end, Date(timeIntervalSince1970: TimeInterval(until))) }
         }
         self.catalog = try CardCatalog(groups: rows.map {
             CardArtGroup(artworkID: $0.artworkID, choices: $0.choices, review: $0.review)
         })
         self.entries = rows
         self.manifest = manifest
-        self.expiry = Date(timeIntervalSince1970: TimeInterval(end))
+        self.expiry = end
     }
 
     func image(_ id: String, thumbnail: Bool) -> CardRendition? {
         guard let i = catalog.locations[id] else { return nil }
         return thumbnail ? entries[i].thumb : entries[i].display
+    }
+}
+
+/// Only loaded from the signed app bundle. The seven-day freshness check applies
+/// to network releases, while individual expiry dates still apply to this copy.
+struct BundledCardIndex: Sendable {
+    let catalog: OnlineCardCatalog
+    let resources: [String: Data]
+
+    init(url: URL, key: Data, now: Date) throws {
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        let files = try PropertyListDecoder().decode([String: Data].self, from: data)
+        guard files.count == 4, let envelope = files["manifest"], let rows = files["catalog"],
+              let vectors = files["vectors"], let regions = files["regions"] else {
+            throw CardServiceError.invalid
+        }
+        let manifest = try CardServiceManifest.verify(envelope, key: key, now: now, allowExpired: true)
+        guard let rec = manifest.recognition, rec.compatible(count: manifest.count),
+              !manifest.revokedHashes.contains(rec.vectors.sha256),
+              !manifest.revokedHashes.contains(rec.regions.sha256),
+              rec.vectors.matches(vectors), rec.regions.matches(regions) else {
+            throw CardServiceError.invalid
+        }
+        catalog = try OnlineCardCatalog(manifest: manifest, data: rows, bundled: true)
+        resources = [manifest.catalog.sha256: rows, rec.vectors.sha256: vectors, rec.regions.sha256: regions]
     }
 }

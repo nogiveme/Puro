@@ -3,6 +3,15 @@ import Foundation
 import Accelerate
 #endif
 
+enum CardKind: String, Sendable {
+    case debit = "借记卡"
+    case credit = "信用卡"
+
+    func includes(_ choice: CardArtChoice) -> Bool {
+        choice.isCredit == (self == .credit)
+    }
+}
+
 struct CardArtChoice: Codable, Sendable, Identifiable, Hashable {
     let artworkID: String
     let productID: String
@@ -23,12 +32,14 @@ struct CardArtMatch: Sendable {
 
 enum CardArtFailure: LocalizedError {
     case incompatible, missingArt, model, picture
+    case wrongKind(CardKind)
     var errorDescription: String? {
         switch self {
         case .incompatible: "该卡库与当前识别模型不兼容，请使用配套版本"
         case .missingArt: "当前卡库中没有此卡面"
         case .model: "暂时无法加载识别模型，仍可手动查找"
         case .picture: "卡面不够清晰，请将银行卡正面完整放入框内"
+        case .wrongKind(let kind): "此处仅支持\(kind.rawValue)，请核对卡片类型或手动查找。"
         }
     }
 }
@@ -87,12 +98,12 @@ struct CardCatalog: Sendable {
         "中国邮政储蓄银行": "邮储银行 邮储 PSBC"
     ]
 
-    func search(_ text: String, limit: Int) -> [CardArtChoice] {
+    func search(_ text: String, kind: CardKind, limit: Int) -> [CardArtChoice] {
         guard limit > 0 else { return [] }
         let words = text.split(whereSeparator: \.isWhitespace).map(String.init)
         var result: [CardArtChoice] = []
         for group in groups {
-            for product in group.choices {
+            for product in group.choices where kind.includes(product) {
                 let detail = [product.issuer, Self.aliases[product.issuer] ?? "", product.name,
                               product.organization, product.tier,
                               product.isCredit ? "信用卡 贷记卡" : "借记卡 储蓄卡"].joined(separator: " ")
@@ -146,13 +157,13 @@ struct CardIndex: Sendable {
         }
     }
 
-    func match(_ queries: [CardDescriptor]) throws -> CardArtMatch {
+    func match(_ queries: [CardDescriptor], kind: CardKind) throws -> CardArtMatch {
         guard !queries.isEmpty, queries.allSatisfy({
             $0.embedding.count == Self.dimension && $0.regions.count == Self.regionCount &&
             (0.99...1.01).contains($0.embedding.reduce(0) { $0 + $1 * $1 })
         }) else { throw CardArtFailure.picture }
 
-        // Score both orientations before taking the top ten *distinct* artworks.
+        // Score both orientations once per distinct artwork.
         var best = [Float](repeating: -2, count: groups.count)
         var rotation = [Int](repeating: 0, count: groups.count)
         for (q, descriptor) in queries.enumerated() {
@@ -163,17 +174,23 @@ struct CardIndex: Sendable {
                 rotation[i] = q
             }
         }
-        let nearest = best.indices.sorted { best[$0] > best[$1] }.prefix(10)
+        // A clear match from the other tab must not promote a weaker lookalike.
+        let nearest = best.indices.sorted { best[$0] > best[$1] }
         guard let top = nearest.first, best[top] >= thresholds.minimum else { return .none }
+        guard groups[top].choices.contains(where: kind.includes) else { throw CardArtFailure.wrongKind(kind) }
         let difference = nearest.dropFirst().first.map { best[top] - best[$0] } ?? 0
         let winner = groups[top]
-        let candidates = nearest.filter { best[$0] >= thresholds.minimum }
         // A strong visual mismatch can veto an automatic result, never elevate a weak one.
         let local = localEvidence(row: top, query: queries[rotation[top]].regions)
         let automatic = allowAutomatic && !winner.review && winner.choices.count == 1 &&
             best[top] >= thresholds.automatic && difference >= thresholds.margin && local
-        return CardArtMatch(automatic: automatic, choices: automatic ? winner.choices :
-            candidates.prefix(3).flatMap { groups[$0].choices })
+        if automatic { return CardArtMatch(automatic: true, choices: winner.choices) }
+        let candidates = nearest.filter {
+            best[$0] >= thresholds.minimum && groups[$0].choices.contains(where: kind.includes)
+        }
+        return CardArtMatch(automatic: false, choices: candidates.prefix(3).flatMap {
+            groups[$0].choices.filter(kind.includes)
+        })
     }
 
     private func similarities(_ query: [Float]) -> [Float] {

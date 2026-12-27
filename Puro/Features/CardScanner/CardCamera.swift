@@ -63,8 +63,43 @@ final class CardCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
                 session.startRunning()
                 guard session.isRunning else { fail(); return }
             }
+            focus(at: CGPoint(x: 0.5, y: 0.5), updateZoom: true)
             emit(.opened(torch: device?.isTorchAvailable == true))
         }
+    }
+
+    private func focus(at point: CGPoint, updateZoom: Bool) {
+        dispatchPrecondition(condition: .onQueue(queue))
+        guard active, !gate.fired, let device else { return }
+        do {
+            try device.lockForConfiguration()
+            defer { device.unlockForConfiguration() }
+            if updateZoom {
+                let format = device.activeFormat
+                let dimensions = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
+                let zoom = CardFraming.zoom(
+                    minimumFocusMM: device.minimumFocusDistance, horizontalFOV: CGFloat(format.videoFieldOfView),
+                    sensor: CGSize(width: CGFloat(dimensions.width), height: CGFloat(dimensions.height)),
+                    viewport: viewport, rotated: angle == 90 || angle == 270,
+                    maximumZoom: device.maxAvailableVideoZoomFactor)
+                device.videoZoomFactor = max(device.minAvailableVideoZoomFactor, zoom)
+            }
+            if device.isAutoFocusRangeRestrictionSupported { device.autoFocusRangeRestriction = .near }
+            if device.isFocusPointOfInterestSupported { device.focusPointOfInterest = point }
+            if device.isFocusModeSupported(.continuousAutoFocus) {
+                device.focusMode = .continuousAutoFocus
+            } else if device.isFocusModeSupported(.autoFocus) {
+                device.focusMode = .autoFocus
+            }
+            gate = CardCaptureGate()
+            manual = false
+        } catch {
+            // Keep the session usable with the device's default focus settings.
+        }
+    }
+
+    func refocus(at point: CGPoint) {
+        queue.async { [self] in focus(at: point, updateZoom: false) }
     }
 
     private func configure() throws {
@@ -208,6 +243,14 @@ struct CardCameraPreview: UIViewRepresentable {
             self.camera = camera
             super.init(frame: .zero)
             if let preview = layer as? AVCaptureVideoPreviewLayer { camera.attach(to: preview) }
+            addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapToFocus(_:))))
+        }
+
+        @objc private func tapToFocus(_ gesture: UITapGestureRecognizer) {
+            guard let preview = layer as? AVCaptureVideoPreviewLayer else { return }
+            let point = preview.captureDevicePointConverted(fromLayerPoint: gesture.location(in: self))
+            guard (0...1).contains(point.x), (0...1).contains(point.y) else { return }
+            camera.refocus(at: point)
         }
 
         required init?(coder: NSCoder) { nil }

@@ -48,6 +48,13 @@ enum WalletSection: String, Identifiable, CaseIterable {
     case credit = "信用卡"
     var id: Self { self }
     var scope: GroupScope { GroupScope(category: self == .credit ? .liability : .liquid) }
+    var cardKind: CardKind? {
+        switch self {
+        case .debit: .debit
+        case .credit: .credit
+        case .virtual: nil
+        }
+    }
 
     func contains(_ account: AssetAccount) -> Bool {
         guard !account.isArchived else { return false }

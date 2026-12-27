@@ -89,7 +89,8 @@ struct LiquidAssetsView: View {
         .sheet(item: $editorTarget) { target in
             AccountEditorView(category: target.category, account: target.account,
                               initialGroupID: target.initialGroupID, cardSelection: target.cardSelection,
-                              newCreditCard: target.category == .liability && target.account == nil)
+                              newCreditCard: target.category == .liability && target.account == nil,
+                              walletSection: section)
                 .presentationDetents([.large])
                 .presentationCornerRadius(Theme.Radius.sheet)
                 .presentationBackground(Color.appBackground)
@@ -99,8 +100,10 @@ struct LiquidAssetsView: View {
         }
         .sheet(isPresented: $managing) { GroupsView(scope: section.scope) }
         .fullScreenCover(item: $scanner, onDismiss: scannerClosed) { mode in
-            CardScannerView(initialMode: mode, onSkip: { addingWithoutArt = true }) { result in
-                pending = result
+            if let kind = section.cardKind {
+                CardScannerView(kind: kind, initialMode: mode, onSkip: { addingWithoutArt = true }) { result in
+                    pending = result
+                }
             }
         }
         .confirmationDialog("已有相同卡面的明细", isPresented: $choosingExisting, titleVisibility: .visible) {
@@ -170,7 +173,9 @@ struct LiquidAssetsView: View {
             Button("更新余额", systemImage: "arrow.triangle.2.circlepath") { router.presentQuickAction(.updateBalance) }
             Button("账户转账", systemImage: "arrow.left.arrow.right") { router.presentQuickAction(.transfer) }
             Divider()
-            Button("手动查找卡面", systemImage: "magnifyingglass") { scan(.catalog) }
+            if section.cardKind != nil {
+                Button("手动查找卡面", systemImage: "magnifyingglass") { scan(.catalog) }
+            }
             Button("管理分组", systemImage: "folder") { managing = true }
             Toggle("列表显示", isOn: $preferList)
         } label: {
@@ -227,8 +232,12 @@ struct LiquidAssetsView: View {
     private var footerButtons: some View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
         return layout {
-            WalletAction(title: "拍摄银行卡", symbol: "camera") { scan(.camera) }
-            WalletAction(title: "手动新增", symbol: "plus", primary: false) { add(nil) }
+            if let kind = section.cardKind {
+                WalletAction(title: "拍摄\(kind.rawValue)", symbol: "camera") { scan(.camera) }
+                WalletAction(title: "手动新增", symbol: "plus", primary: false) { add(nil) }
+            } else {
+                WalletAction(title: "添加电子钱包", symbol: "plus") { add(nil) }
+            }
         }
     }
 
@@ -238,6 +247,7 @@ struct LiquidAssetsView: View {
     }
 
     private func scan(_ mode: CardScannerMode) {
+        guard section.cardKind != nil else { return }
         pending = nil
         addingWithoutArt = false
         scanner = mode
@@ -265,7 +275,6 @@ struct LiquidAssetsView: View {
             addingWithoutArt = false
             add(nil)
         } else if let pending {
-            section = pending.category == .liability ? .credit : .debit
             if existing.isEmpty { newCard() }
             else { choosingExisting = true }
         }

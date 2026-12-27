@@ -39,7 +39,7 @@ struct CardArtworkEditor: View {
                         Text(version.artworkID == nil ? "当前未设置卡面" : "原卡面")
                             .appFont(14).foregroundStyle(Color.appSecondaryText)
                     }
-                    CardArtworkPreview(artworkID: version.artworkID, institution: version.issuer)
+                    CardArtworkPreview(artworkID: card ? version.artworkID : nil, institution: version.issuer)
                     if showDetails && selected == nil { details }
                     else {
                         Text("\(version.issuer) · \(account.name)")
@@ -70,7 +70,7 @@ struct CardArtworkEditor: View {
             }
             .task(id: WalletArtworkCache.shared.revision) {
                 product = nil
-                guard let id = version.artworkID, let productID = version.productID else { return }
+                guard card, let id = version.artworkID, let productID = version.productID else { return }
                 let choices = try? await CardArtStore.shared.products(for: id)
                 if !Task.isCancelled { product = choices?.first { $0.productID == productID } }
             }
@@ -78,7 +78,7 @@ struct CardArtworkEditor: View {
                 AccountEditorView(category: account.category, account: account)
             }
             .fullScreenCover(item: $scanner) { mode in
-                CardScannerView(expectedIssuer: version.issuer, expectedType: account.category,
+                CardScannerView(expectedIssuer: version.issuer, kind: isCredit ? .credit : .debit,
                                 initialMode: mode) { selected = $0 }
             }
             .confirmationDialog("确认移除卡面？", isPresented: $confirmRemove, titleVisibility: .visible) {

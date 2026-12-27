@@ -7,6 +7,8 @@ actor OnlineCardLibrary {
     private var storage: CardServiceStorage
     private let transfers: CardTransfers
     private let clock: @Sendable () -> Date
+    private let bundledIndex: URL?
+    private var bundled: BundledCardIndex?
     private var state: CardServiceStorage.State
     private var active: OnlineCardCatalog?
     private var index: CardIndex?
@@ -21,8 +23,10 @@ actor OnlineCardLibrary {
     private var loaded = false
 
     init(configuration: CardServiceConfiguration, storage: CardServiceStorage, wifiOnly: Bool,
+         bundledIndex: URL? = nil,
          transport: any CardTransport = CardHTTPS(), clock: @escaping @Sendable () -> Date = { Date() }) {
         self.configuration = configuration
+        self.bundledIndex = bundledIndex
         self.storage = storage
         self.transfers = CardTransfers(transport)
         self.clock = clock
@@ -62,7 +66,7 @@ actor OnlineCardLibrary {
         active = catalog
         index = nil
         thumbnails = Set(catalog?.entries.map(\.thumb.sha256) ?? [])
-        if let catalog {
+        if let catalog, catalog.expiry != .distantFuture {
             let delay = max(0, catalog.expiry.timeIntervalSince(clock()))
             expiryTask = Task { [weak self] in
                 do { try await Task.sleep(for: .seconds(delay)) } catch { return }
@@ -74,8 +78,10 @@ actor OnlineCardLibrary {
 
     private func expireIfNeeded() {
         if let active, active.expiry <= clock() {
-            select(nil)
-            try? storage.clearImages()
+            state.etag = nil
+            state.checkedAt = nil
+            select(fallback)
+            if self.active == nil { try? storage.clearImages() }
         }
     }
 
@@ -95,15 +101,36 @@ actor OnlineCardLibrary {
         }
     }
 
+    private var fallback: OnlineCardCatalog? {
+        guard let catalog = bundled?.catalog, catalog.expiry > clock(),
+              !overlapsRemoval(catalog, latest: newest ?? catalog.manifest) else { return nil }
+        return catalog
+    }
+
+    private func localResource(_ file: CardResource) -> Data? {
+        if let bytes = bundled?.resources[file.sha256], bytes.count == file.bytes { return bytes }
+        return storage.resource(file)
+    }
+
     private func restore() {
         guard !loaded else { expireIfNeeded(); return }
         loaded = true
         newest = verified(state.newest, allowExpired: true)
+        if let bundledIndex {
+            bundled = try? BundledCardIndex(url: bundledIndex, key: configuration.publicKey, now: clock())
+        }
         for data in [state.current, state.previous] {
-            guard let manifest = verified(data), let bytes = storage.resource(manifest.catalog),
+            guard let manifest = verified(data), let bytes = localResource(manifest.catalog),
                   let catalog = try? OnlineCardCatalog(manifest: manifest, data: bytes),
                   catalog.expiry > clock(), !overlapsRemoval(catalog, latest: newest ?? manifest)
             else { continue }
+            if let base = bundled?.catalog.manifest {
+                guard manifest.issuedAt >= base.issuedAt, !overlapsRemoval(catalog, latest: base) else { continue }
+                if fallback != nil {
+                    guard let rec = manifest.recognition, rec.compatible(count: manifest.count),
+                          localResource(rec.vectors) != nil, localResource(rec.regions) != nil else { continue }
+                }
+            }
             if data != state.current {
                 state.etag = nil
                 state.checkedAt = nil
@@ -111,7 +138,13 @@ actor OnlineCardLibrary {
             select(catalog, announce: false)
             return
         }
-        try? storage.clearImages()
+        state.etag = nil
+        state.checkedAt = nil
+        if let fallback {
+            select(fallback, announce: false)
+        } else {
+            try? storage.clearImages()
+        }
     }
 
     struct Status: Sendable {
@@ -120,21 +153,13 @@ actor OnlineCardLibrary {
         let expiresAt: Date?
         let cacheBytes: Int64
         let indexBytes: Int64
-        let downloadBytes: Int64
     }
 
     func status() -> Status {
         restore()
-        var bytes: Int64 = 0
-        if index == nil, let manifest = active?.manifest, let rec = manifest.recognition,
-           rec.compatible(count: manifest.count) {
-            for file in [rec.vectors, rec.regions] where storage.resource(file) == nil {
-                bytes += Int64(file.bytes)
-            }
-        }
         return Status(count: active?.entries.count ?? 0, releaseID: active?.manifest.releaseID,
-                      expiresAt: active?.expiry, cacheBytes: storage.cacheBytes,
-                      indexBytes: storage.indexBytes, downloadBytes: bytes)
+                      expiresAt: active?.expiry == .distantFuture ? nil : active?.expiry,
+                      cacheBytes: storage.cacheBytes, indexBytes: storage.indexBytes)
     }
 
     private func request(_ path: String, limit: Int, etag: String? = nil) async throws -> CardResponse {
@@ -152,7 +177,7 @@ actor OnlineCardLibrary {
     }
 
     private func resource(_ file: CardResource) async throws -> Data {
-        if let bytes = storage.resource(file) { return bytes }
+        if let bytes = localResource(file) { return bytes }
         let result = try await request(file.path, limit: file.bytes)
         try storage.store(result.data, as: file)
         return result.data
@@ -170,6 +195,12 @@ actor OnlineCardLibrary {
             return
         }
         let release = try CardServiceManifest.verify(response.data, key: configuration.publicKey, now: clock())
+        if let base = bundled?.catalog.manifest {
+            guard release.issuedAt >= base.issuedAt,
+                  release.revokedArtworkIDs.isSuperset(of: base.revokedArtworkIDs),
+                  release.revokedHashes.isSuperset(of: base.revokedHashes)
+            else { throw CardServiceError.outOfDate }
+        }
         if let newest {
             guard (release.issuedAt > newest.issuedAt || response.data == state.newest),
                   release.revokedArtworkIDs.isSuperset(of: newest.revokedArtworkIDs),
@@ -194,6 +225,16 @@ actor OnlineCardLibrary {
             try validate(token)
             guard state.newest == response.data else { throw CardServiceError.outOfDate }
             let catalog = try OnlineCardCatalog(manifest: release, data: bytes)
+            // A later catalog must not replace a working offline scanner with a partial download.
+            if bundled != nil {
+                guard let rec = release.recognition, rec.compatible(count: release.count),
+                      !release.revokedHashes.contains(rec.vectors.sha256),
+                      !release.revokedHashes.contains(rec.regions.sha256) else { throw CardArtFailure.incompatible }
+                _ = try await resource(rec.vectors)
+                _ = try await resource(rec.regions)
+                try validate(token)
+                guard state.newest == response.data else { throw CardServiceError.outOfDate }
+            }
             guard catalog.expiry > clock() else { throw CardServiceError.expired }
             var next = state
             if next.current != response.data {

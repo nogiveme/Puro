@@ -87,7 +87,7 @@ struct BusinessEditorView: View {
             }
             .fullScreenCover(isPresented: $scanner) {
                 CardScannerView(
-                    expectedIssuer: hasArt ? "" : draft.counterparty, expectedType: .liability,
+                    expectedIssuer: hasArt ? "" : draft.counterparty, kind: .credit,
                     initialMode: catalog ? .catalog : .camera, onChoose: selectCard
                 )
             }

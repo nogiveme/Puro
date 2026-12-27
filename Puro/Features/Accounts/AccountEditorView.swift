@@ -32,6 +32,7 @@ struct AccountEditorView: View {
     @State private var sharesText: String
     let customCategoryID: UUID?
     let newCreditCard: Bool
+    private let walletSection: WalletSection?
     @State private var groupID: UUID?
     @State private var groupChosen = false
     @State private var needsGroupSelection = false
@@ -60,11 +61,18 @@ struct AccountEditorView: View {
         category: AssetCategory, account: AssetAccount?, initialInvestmentAccount: String = "",
         customCategoryID: UUID? = nil, initialGroupID: UUID? = nil,
         initialInvestmentAccountID: UUID? = nil, cardSelection: CardSelection? = nil,
-        newCreditCard: Bool = false
+        newCreditCard: Bool = false, walletSection: WalletSection? = nil
     ) {
         self.category = category
         self.account = account
         self.newCreditCard = newCreditCard
+        if let account, WalletSection.virtual.contains(account) {
+            self.walletSection = .virtual
+        } else if let account, CardAccountRules.supportsArtwork(account), category == .liquid {
+            self.walletSection = .debit
+        } else {
+            self.walletSection = walletSection
+        }
 
         self.customCategoryID = account?.customCategoryID ?? customCategoryID
         _cardSelection = State(initialValue: cardSelection)
@@ -105,11 +113,11 @@ struct AccountEditorView: View {
     }
 
     var body: some View {
-        if category == .fixed || category == .receivable || category == .liability || cardSelection?.category == .liability {
+        if category == .fixed || category == .receivable || category == .liability {
             BusinessEditorView(
-                category: cardSelection?.category == .liability ? .liability : category,
+                category: category,
                 item: account, customCategoryID: customCategoryID,
-                groupID: category == .liquid ? nil : groupID, card: cardSelection, newCreditCard: newCreditCard
+                groupID: groupID, card: cardSelection, newCreditCard: newCreditCard
             )
         } else {
             fundingEditor
@@ -156,6 +164,7 @@ struct AccountEditorView: View {
                     Button("保存") {
                         save()
                     }
+                    .disabled(walletSection == .virtual && WalletTemplateKind(institution: institution) == nil)
                     .fontWeight(.semibold)
                     .foregroundStyle(accent)
                 }
@@ -183,22 +192,21 @@ struct AccountEditorView: View {
             }
             .fullScreenCover(isPresented: $showScanner) {
                 CardScannerView(
-                    expectedIssuer: institution, expectedType: nil,
+                    expectedIssuer: institution, kind: .debit,
                     initialMode: browseCatalog ? .catalog : .camera
                 ) { result in
-                    if result.category == .liquid {
-                        if let preset = InstitutionCatalog.preset(named: result.issuer) {
-                            applyInstitution(.preset(preset))
-                        } else {
-                            applyInstitution(.custom(result.issuer))
-                        }
-                        if name.isEmpty || name == cardSelection?.name { name = result.name }
+                    guard result.category == .liquid, walletSection != .virtual else { return }
+                    if let preset = InstitutionCatalog.preset(named: result.issuer) {
+                        applyInstitution(.preset(preset))
+                    } else {
+                        applyInstitution(.custom(result.issuer))
                     }
+                    if name.isEmpty || name == cardSelection?.name { name = result.name }
                     cardSelection = result
                 }
             }
             .sheet(isPresented: $showInstitutionPicker) {
-                InstitutionPickerView(currentName: institution) { selection in
+                InstitutionPickerView(currentName: institution, excludeWallets: walletSection == .debit) { selection in
                     applyInstitution(selection)
                 }
                 .presentationDetents([.large])
@@ -213,12 +221,15 @@ struct AccountEditorView: View {
     // MARK: Cards
 
     private var navigationTitle: String {
+        if walletSection == .virtual { return account == nil ? "添加电子钱包" : "编辑电子钱包" }
         if category == .liquid { return account == nil ? "新增资金" : "编辑资金" }
         return account == nil ? "新增投资" : "编辑投资"
     }
 
     @ViewBuilder private var artwork: some View {
-        if let account {
+        if walletSection == .virtual {
+            walletTemplates
+        } else if let account {
             if CardAccountRules.supportsArtwork(account) {
                 Button { editCard = true } label: {
                     VStack(spacing: 12) {
@@ -239,7 +250,7 @@ struct AccountEditorView: View {
                         browseCatalog = false
                         showScanner = true
                     } label: {
-                        Label(cardSelection == nil ? "拍摄银行卡" : "重新识别", systemImage: "camera")
+                        Label(cardSelection == nil ? "拍摄借记卡" : "重新识别", systemImage: "camera")
                     }
                     Spacer()
                     Button("手动查找") {
@@ -257,6 +268,33 @@ struct AccountEditorView: View {
         }
     }
 
+    private var walletTemplates: some View {
+        let selected = WalletTemplateKind(institution: institution)
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("选择钱包模板").appFont(15, weight: .semibold)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 148), spacing: 12)], spacing: 12) {
+                ForEach(WalletTemplateKind.allCases, id: \.self) { kind in
+                    Button {
+                        guard let preset = InstitutionCatalog.preset(named: kind.institution) else { return }
+                        if name.isEmpty || name == selected?.title { name = kind.title }
+                        applyInstitution(.preset(preset))
+                    } label: {
+                        VStack(spacing: 6) {
+                            VirtualWalletCard(kind: kind).accessibilityHidden(true)
+                            Label(kind.title, systemImage: selected == kind ? "checkmark.circle.fill" : "circle")
+                                .appFont(14, weight: .medium)
+                                .foregroundStyle(selected == kind ? accent : Color.appSecondaryText)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected == kind ? .isSelected : [])
+                }
+            }
+        }
+        .padding(14)
+        .appCardStyle(radius: 16)
+    }
+
     private var identityCard: some View {
         VStack(spacing: 12) {
             if category == .investment {
@@ -272,13 +310,15 @@ struct AccountEditorView: View {
                 labeledField(
                     "账户名称",
                     text: $name,
-                    placeholder: "例如 招商银行储蓄卡"
+                    placeholder: walletSection == .virtual ? "例如 微信零钱" : "例如 招商银行储蓄卡"
                 )
 
-                institutionSelector
-                    .disabled(account?.artworkID != nil || cardSelection != nil || account?.isSettlementCash == false)
-                if isCustomInstitution && account?.artworkID == nil && cardSelection == nil && account?.isSettlementCash != false {
-                    labeledField("机构名称", text: $institution, placeholder: "输入机构名称")
+                if walletSection != .virtual {
+                    institutionSelector
+                        .disabled(account?.artworkID != nil || cardSelection != nil || account?.isSettlementCash == false)
+                    if isCustomInstitution && account?.artworkID == nil && cardSelection == nil && account?.isSettlementCash != false {
+                        labeledField("机构名称", text: $institution, placeholder: "输入机构名称")
+                    }
                 }
             }
 
@@ -678,6 +718,15 @@ struct AccountEditorView: View {
         }
 
         let trimmedInstitution = institution.trimmingCharacters(in: .whitespacesAndNewlines)
+        if walletSection == .virtual && WalletTemplateKind(institution: trimmedInstitution) == nil {
+            errorMessage = "请选择钱包模板"
+            return
+        }
+        if walletSection == .debit, account?.isSettlementCash != false,
+           WalletTemplateKind(institution: trimmedInstitution) != nil {
+            errorMessage = "请在「电子钱包」中添加这类账户"
+            return
+        }
         let resolvedSubType: InvestmentSubType = category == .investment ? subType : .other
         let resolvedSymbol: String
         let resolvedBrandHex = selectedBrandHex.isEmpty ? category.defaultBrandHex : selectedBrandHex
