@@ -204,7 +204,7 @@ struct PaymentReviewView: View {
     @ViewBuilder private var settlementFields: some View {
         switch purpose {
         case .expense, .advance:
-            Picker("实际付款方式", selection: Binding(get: { scan.funding }, set: setFunding)) {
+            Picker("实际付款方式", selection: Binding(get: { scan.funding }, set: { setFunding($0) })) {
                 ForEach(FundingKind.allCases, id: \.self) { Text($0.label).tag($0) }
             }
             if scan.funding == .debit || scan.funding == .credit {
