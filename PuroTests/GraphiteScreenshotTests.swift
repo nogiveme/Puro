@@ -19,7 +19,11 @@ final class GraphiteScreenshotTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
 
-        for scheme in [ColorScheme.light, .dark] {
+        let variants: [(ColorScheme, AppFontSize, String)] = [
+            (.light, .standard, "light"), (.dark, .standard, "dark"),
+            (.light, .extraLarge, "extra-large")
+        ]
+        for (scheme, fontSize, mode) in variants {
             for screen in Screen.allCases {
                 let view = screenView(screen)
                     .modelContainer(container)
@@ -30,7 +34,7 @@ final class GraphiteScreenshotTests: XCTestCase {
                     .environment(ExchangeRateStore(defaults: defaults))
                     .environment(\.locale, Locale(identifier: "zh_CN"))
                     .environment(\.displayCurrency, DisplayCurrency(.cny))
-                    .dynamicTypeSize(.large)
+                    .dynamicTypeSize(fontSize.resolved(system: .large))
                     .appTheme(.graphite)
                 let window = UIWindow(windowScene: scene)
                 window.overrideUserInterfaceStyle = scheme == .dark ? .dark : .light
@@ -57,7 +61,6 @@ final class GraphiteScreenshotTests: XCTestCase {
                     window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
                 }
                 let attachment = XCTAttachment(data: try XCTUnwrap(image.pngData()), uniformTypeIdentifier: "public.png")
-                let mode = scheme == .dark ? "dark" : "light"
                 attachment.name = "graphite-\(screen.rawValue)-\(mode)"
                 attachment.lifetime = .keepAlways
                 add(attachment)

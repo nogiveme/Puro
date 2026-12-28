@@ -79,7 +79,7 @@ struct CardScannerView: View {
 
     @ViewBuilder private var page: some View {
         switch scanner.screen {
-        case .preparing, .camera, .reading, .album, .realign:
+        case .preparing, .camera, .reading, .album:
             CardViewfinder(scanner: scanner, cancel: close, album: openAlbum)
         case .catalog:
             CardCatalogView(issuer: expectedIssuer, kind: kind, choose: choose, camera: { scanner.open() },
@@ -104,24 +104,26 @@ struct CardScannerView: View {
         ScrollView {
             VStack(spacing: 20) {
                 Image(systemName: "viewfinder")
-                    .font(.system(size: 34))
+                    .appSymbol(.placeholder)
                     .frame(width: 82, height: 82)
                     .background(Color.appCard, in: RoundedRectangle(cornerRadius: 24))
                     .padding(.top, 38)
-                Text(issue.title).appFont(19, weight: .bold)
-                Text(issue.detail).appFont(14).foregroundStyle(Color.appSecondaryText)
+                Text(issue.title).appFont(.title)
+                Text(issue.detail).appFont(.subheadline).foregroundStyle(Color.appSecondaryText)
                     .multilineTextAlignment(.center)
                 SettingsCard {
                     Button { scanner.open(.catalog) } label: {
                         SettingsRow(symbol: "magnifyingglass", title: "手动查找") { SettingsDisclosure() }
                     }
-                    SettingsDivider()
-                    Button(action: openAlbum) {
-                        SettingsRow(symbol: "photo", title: "从相册选择") { SettingsDisclosure() }
-                    }
-                    SettingsDivider()
-                    Button(action: skip) {
-                        SettingsRow(symbol: "chevron.right", title: "暂不添加卡面") { SettingsDisclosure() }
+                    if issue.offersOtherActions {
+                        SettingsDivider()
+                        Button(action: openAlbum) {
+                            SettingsRow(symbol: "photo", title: "从相册选择") { SettingsDisclosure() }
+                        }
+                        SettingsDivider()
+                        Button(action: skip) {
+                            SettingsRow(symbol: "chevron.right", title: "暂不添加卡面") { SettingsDisclosure() }
+                        }
                     }
                 }
                 .buttonStyle(.plain)
@@ -207,7 +209,7 @@ private struct CardViewfinder: View {
             HStack {
                 Button(action: cancel) { circle("xmark") }.accessibilityLabel("取消拍摄")
                 Spacer()
-                Text("拍摄\(scanner.kind.rawValue)").appFont(16, weight: .semibold)
+                Text("识别\(scanner.kind.rawValue)").appFont(.listTitle)
                 Spacer()
                 Button(action: scanner.toggleTorch) { circle(scanner.torchOn ? "bolt.fill" : "bolt.slash") }
                     .disabled(!scanner.hasTorch || !ready)
@@ -229,11 +231,9 @@ private struct CardViewfinder: View {
                         switch scanner.screen {
                         case .preparing:
                             Text("正在准备本机识别…")
-                                .appFont(14).multilineTextAlignment(.center).offset(y: 38)
+                                .appFont(.subheadline).multilineTextAlignment(.center).offset(y: 38)
                         case .reading, .album:
-                            Text("正在本机匹配卡面…").appFont(14).offset(y: 38)
-                        case .realign(let guidance):
-                            Text(guidance.rawValue).appFont(15, weight: .medium).offset(y: 38)
+                            Text("正在本机匹配卡面…").appFont(.subheadline).offset(y: 38)
                         default:
                             EmptyView()
                         }
@@ -244,7 +244,7 @@ private struct CardViewfinder: View {
                 controls
             }
             Label("仅在本机识别，不保存照片", systemImage: "lock")
-                .appFont(12)
+                .appFont(.footnote)
                 .foregroundStyle(.white.opacity(0.76))
                 .padding(.bottom, compact ? 0 : 12)
         }
@@ -267,7 +267,7 @@ private struct CardViewfinder: View {
             Button(action: album) { actionLabel("相册", icon: "photo") }
                 .disabled(scanner.camera == nil)
             Spacer(minLength: 0)
-            Button { scanner.camera?.shutter() } label: {
+            Button { scanner.camera?.shutter(portrait: progress.portrait) } label: {
                 ZStack {
                     Circle().stroke(.white, lineWidth: 4)
                     Circle().trim(from: 0, to: progress.fraction)
@@ -291,8 +291,8 @@ private struct CardViewfinder: View {
 
     private func actionLabel(_ title: String, icon: String) -> some View {
         VStack(spacing: 6) {
-            Image(systemName: icon).font(.system(size: 20))
-            Text(title).appFont(12)
+            Image(systemName: icon).appSymbol(.action)
+            Text(title).appFont(.footnote)
         }
         .frame(minWidth: 72, minHeight: 44)
     }
@@ -308,23 +308,18 @@ private struct CardGuide: View {
                 let cutout = Path(roundedRect: frame, cornerRadius: 16)
                 var shade = Path(CGRect(origin: .zero, size: size))
                 shade.addPath(cutout)
-                context.fill(shade, with: .color(.black.opacity(0.34)), style: FillStyle(eoFill: true))
-                context.stroke(cutout, with: .color(.white.opacity(0.44)), lineWidth: 1)
-                var corners = Path()
-                for point in CardOutline(rect: frame).corners {
-                    corners.addRect(CGRect(x: point.x - 32, y: point.y - 32, width: 64, height: 64))
-                }
-                context.clip(to: corners)
-                context.stroke(cutout, with: .color(progress.fraction > 0 ? .mint : .white), lineWidth: 3)
+                context.fill(shade, with: .color(.black.opacity(0.14)), style: FillStyle(eoFill: true))
+                context.stroke(cutout, with: .color(progress.fraction > 0 ? .mint : .white.opacity(0.55)),
+                               lineWidth: progress.fraction > 0 ? 2 : 1)
             }
             VStack {
                 Text(progress.guidance.rawValue)
-                    .appFont(14, weight: .medium)
+                    .appFont(.sectionTitle)
                     .padding(.horizontal, 15).padding(.vertical, 9)
                     .background(.black.opacity(0.60), in: Capsule())
                 Spacer()
                 if frame.minY > 65 {
-                    Text("轻点卡面可对焦，稳定后自动拍摄").appFont(13).shadow(radius: 4)
+                    Text("可手持卡片，尽量露出银行标志和主要图案").appFont(.footnote).shadow(radius: 4)
                 }
             }
             .multilineTextAlignment(.center)
@@ -349,7 +344,7 @@ struct WalletAction: View {
                 if let symbol { Image(systemName: symbol) }
                 Text(title)
             }
-            .appFont(15, weight: .semibold)
+            .appFont(.sectionTitle)
             .foregroundStyle(primary ? onAccent : Color.appPrimaryText)
             .frame(maxWidth: .infinity, minHeight: 50)
             .background(primary ? accent : Color.appCard, in: RoundedRectangle(cornerRadius: 15))

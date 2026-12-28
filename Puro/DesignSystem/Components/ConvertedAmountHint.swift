@@ -7,10 +7,10 @@ struct ConvertedAmountHint: View {
     var body: some View {
         if money.currency != .cny, let cny, cny.isFinite {
             Text("≈ \(money.formatted(cny))")
-                .appNumber(13, weight: .regular)
+                .appNumber(.secondary)
                 .foregroundStyle(Color.appSecondaryText)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.85)
         }
     }
 }

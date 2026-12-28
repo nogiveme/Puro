@@ -63,7 +63,7 @@ struct BusinessEditorView: View {
                     if let item {
                         if !item.institution.isEmpty && item.institution != item.fixedTypeName {
                             Text("原始信息　" + item.institution)
-                                .appFont(13)
+                                .appFont(.footnote)
                                 .foregroundStyle(Color.appSecondaryText)
                         }
                         Button("归档明细", role: .destructive) { confirmArchive = true }
@@ -151,7 +151,7 @@ struct BusinessEditorView: View {
                     }
                 } label: {
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 13))
+                        .appSymbol(.disclosure)
                         .foregroundStyle(Color.appSecondaryText)
                         .frame(width: 30, height: 44)
                 }
@@ -173,7 +173,7 @@ struct BusinessEditorView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(draft.sendsFunds ? (debt ? "借入的本金将计入所选资金。" : "借出或垫付的本金将从所选资金扣除。")
                 : "只记录当前未结金额，不改变流动资金余额。")
-                .appFont(13)
+                .appFont(.footnote)
                 .foregroundStyle(Color.appSecondaryText)
             if !draft.existing && draft.reasonKind != .creditCard && draft.reasonKind != .huabei {
                 BusinessPanel {
@@ -195,7 +195,7 @@ struct BusinessEditorView: View {
         .frame(minHeight: 56)
         if let item, !draft.groupChosen, item.groupID == nil, !item.groupName.isEmpty {
             Text("原分组「\(item.groupName)」待确认")
-                .appFont(12)
+                .appFont(.footnote)
                 .foregroundStyle(Color.appSecondaryText)
         }
     }
@@ -270,7 +270,7 @@ struct BusinessEditorView: View {
                             draft.productID = nil
                         }
                     }
-                    .appFont(14)
+                    .appFont(.subheadline)
                     .padding(.vertical, 12)
                 }
             }

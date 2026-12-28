@@ -33,17 +33,17 @@ struct CardArtworkEditor: View {
             ScrollView {
                 VStack(spacing: 18) {
                     if let selected {
-                        Text("新卡面").appFont(15, weight: .semibold)
+                        Text("新卡面").appFont(.sectionTitle)
                         CardArtworkPreview(artworkID: selected.artworkID, institution: selected.issuer)
-                        Text(selected.name).appFont(14)
+                        Text(selected.name).appFont(.subheadline)
                         Text(version.artworkID == nil ? "当前未设置卡面" : "原卡面")
-                            .appFont(14).foregroundStyle(Color.appSecondaryText)
+                            .appFont(.subheadline).foregroundStyle(Color.appSecondaryText)
                     }
                     CardArtworkPreview(artworkID: card ? version.artworkID : nil, institution: version.issuer)
                     if showDetails && selected == nil { details }
                     else {
                         Text("\(version.issuer) · \(account.name)")
-                            .appFont(14).foregroundStyle(Color.appSecondaryText)
+                            .appFont(.subheadline).foregroundStyle(Color.appSecondaryText)
                     }
                     if card { artworkOptions }
                 }
@@ -98,8 +98,8 @@ struct CardArtworkEditor: View {
         VStack(spacing: 8) {
             let type = isCredit ? "信用卡 · 待还" : "借记卡"
             Text(card ? "\(version.issuer) · \(type)" : account.name)
-                .appFont(14).foregroundStyle(Color.appSecondaryText)
-            AmountText(value: account.balance, size: 34, hidden: hidden)
+                .appFont(.subheadline).foregroundStyle(Color.appSecondaryText)
+            AmountText(value: account.balance, style: .hero, hidden: hidden)
         }
         .padding(.vertical, 6)
         SettingsCard {
@@ -119,7 +119,7 @@ struct CardArtworkEditor: View {
 
     private func detailRow(_ label: String, _ value: String) -> some View {
         ValueRow(label: Text(label), value: Text(value).foregroundStyle(Color.appSecondaryText))
-            .appFont(16)
+            .appFont(.body)
             .frame(minHeight: 54)
     }
 

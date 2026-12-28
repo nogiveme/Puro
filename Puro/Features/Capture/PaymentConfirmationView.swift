@@ -97,12 +97,10 @@ struct PaymentConfirmationView: View {
         List {
             Section {
                 VStack(spacing: 6) {
-                    Text(scan.merchant.isEmpty ? scan.purpose.label : scan.merchant).font(.headline)
-                    Text(CaptureMoney.format(scan.amountCents))
-                        .font(.largeTitle.bold().monospacedDigit())
-                        .minimumScaleFactor(0.65).lineLimit(1)
+                    Text(scan.merchant.isEmpty ? scan.purpose.label : scan.merchant).appFont(.listTitle)
+                    AmountLabel(text: CaptureMoney.format(scan.amountCents), style: .hero)
                     Text("\(scan.channel.label) · \(scan.purpose.label)").foregroundStyle(.secondary)
-                    if !scan.note.isEmpty { Text(scan.note).font(.footnote).foregroundStyle(.secondary) }
+                    if !scan.note.isEmpty { Text(scan.note).appFont(.footnote).foregroundStyle(.secondary) }
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 6)
             }
@@ -113,18 +111,18 @@ struct PaymentConfirmationView: View {
                 ForEach(plan.rows) { row in
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
-                            Text(row.name).bold()
+                            Text(row.name).appFont(.listTitle)
                             Spacer()
                             Text(row.change == 0 ? "不变" : CaptureMoney.format(row.change, signed: true))
                         }
                         let before = CaptureMoney.format(row.before)
                         let after = CaptureMoney.format(row.before + row.change)
                         Text("\(row.category.title)  \(before) → \(after)")
-                            .font(.subheadline).foregroundStyle(.secondary)
+                            .appFont(.subheadline).foregroundStyle(.secondary)
                         if plan.request.matches[row.id] != nil {
-                            Text("已关联原流水").font(.caption)
+                            Text("已关联原流水").appFont(.caption)
                         } else if plan.request.covered.contains(row.id) {
-                            Text("余额已包含").font(.caption)
+                            Text("余额已包含").appFont(.caption)
                         }
                     }
                     .monospacedDigit()

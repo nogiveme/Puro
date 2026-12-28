@@ -50,11 +50,11 @@ struct GroupSections<Content: View>: View {
             } label: {
                 HStack(spacing: 7) {
                     Image(systemName: closed ? "chevron.right" : "chevron.down")
-                        .font(.caption.weight(.medium))
+                        .appSymbol(.disclosure)
                         .foregroundStyle(Color.appSecondaryText)
-                    Text(group?.name ?? "未分组").appFont(14, weight: .medium)
+                    Text(group?.name ?? "未分组").appFont(.sectionTitle)
                     Spacer()
-                    AmountText(value: items.reduce(0) { $0 + $1.balance }, size: 14, weight: .medium, hidden: hidden)
+                    AmountText(value: items.reduce(0) { $0 + $1.balance }, style: .subtotal, hidden: hidden)
                 }
                 .frame(minHeight: 28)
                 .contentShape(Rectangle())
@@ -118,8 +118,6 @@ struct ScopedGroupPicker: View {
 struct GroupsView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.appAccent) private var accent
-    @Environment(\.appOnAccent) private var onAccent
     @Query(sort: \AssetGroup.sortOrder) private var groups: [AssetGroup]
     @Query(sort: \InvestmentAccount.sortOrder) private var brokers: [InvestmentAccount]
     @Query private var customCategories: [CustomAssetCategory]
@@ -160,10 +158,10 @@ struct GroupsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 15) {
                     Text("当前范围")
-                        .font(.subheadline)
+                        .appFont(.subheadline)
                         .foregroundStyle(Color.appSecondaryText)
                     HStack {
-                        Text(scopeTitle).appFont(26, weight: .bold)
+                        Text(scopeTitle).appFont(.largeTitle)
                         Spacer()
                         if scope.category == .investment, selection == nil {
                             switchAccount
@@ -171,7 +169,7 @@ struct GroupsView: View {
                     }
                     groupList
                     Text("分组只对\(scopeTitle)生效，其他\(scope.category == .investment ? "账户" : "分类")可以使用同名分组。")
-                        .font(.footnote)
+                        .appFont(.footnote)
                         .foregroundStyle(Color.appSecondaryText)
                         .padding(.horizontal, 4)
                     Button { editor = EditRequest(group: nil) } label: {
@@ -183,7 +181,7 @@ struct GroupsView: View {
                     }
                     .buttonStyle(.plain)
                     if selection == nil { unassignedGroups }
-                    if let error { Text(error).font(.footnote).foregroundStyle(Color.appNegative) }
+                    if let error { Text(error).appFont(.footnote).foregroundStyle(Color.appNegative) }
                 }
                 .padding(Theme.Spacing.screen)
             }
@@ -192,16 +190,6 @@ struct GroupsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { NavigationBackButton(label: "") }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { editor = EditRequest(group: nil) } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 20, weight: .medium))
-                            .foregroundStyle(onAccent)
-                            .frame(width: 36, height: 36)
-                            .background(accent, in: Circle())
-                    }
-                    .accessibilityLabel("新建分组")
-                }
             }
             .sheet(item: $editor, onDismiss: {
                 if let selection, let pendingSelection {
@@ -224,7 +212,7 @@ struct GroupsView: View {
             }
         } label: {
             Label("切换账户", systemImage: "chevron.down")
-                .font(.subheadline)
+                .appFont(.subheadline)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 9)
                 .background(Color.appCard, in: Capsule())
@@ -235,7 +223,7 @@ struct GroupsView: View {
         let used = Set(groups.compactMap(\.legacyGroupID))
         let pending = groups.filter { $0.scopeKey.isEmpty && !$0.isLegacySource && !used.contains($0.id) }
         if !pending.isEmpty {
-            Text("待认领的旧分组").font(.footnote).foregroundStyle(Color.appSecondaryText)
+            Text("待认领的旧分组").appFont(.footnote).foregroundStyle(Color.appSecondaryText)
             SettingsCard {
                 ForEach(pending) { group in
                     Button { editor = EditRequest(group: group) } label: {

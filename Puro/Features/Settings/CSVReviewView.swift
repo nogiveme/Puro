@@ -49,7 +49,7 @@ struct CSVReviewView: View {
                                 LabeledContent(row.name, value: amountsHidden ? "••••" : MoneyFormat.currency(row.balance))
                                 Text([category, row.investmentAccountName, row.groupName, row.isArchived ? "已归档" : ""]
                                     .filter { !$0.isEmpty }.joined(separator: " · "))
-                                    .font(.footnote).foregroundStyle(Color.appSecondaryText)
+                                    .appFont(.footnote).foregroundStyle(Color.appSecondaryText)
                             }
                             .privacySensitive()
                         }

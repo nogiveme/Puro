@@ -37,7 +37,7 @@ struct RecurringRulesView: View {
                                     reviewDate = date
                                     showReview = true
                                 }
-                                .appFont(13, weight: .medium)
+                                .appFont(.footnote)
                                 .foregroundStyle(accent)
                                 .padding(.bottom, 12)
                             }
@@ -47,7 +47,7 @@ struct RecurringRulesView: View {
                         }
                         if rules.isEmpty {
                             Text("还没有自动记账规则，点右上角 + 新建")
-                                .appFont(14)
+                                .appFont(.subheadline)
                                 .foregroundStyle(Color.appSecondaryText)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 36)
@@ -59,7 +59,7 @@ struct RecurringRulesView: View {
                     runDueRules()
                 } label: {
                     Text(dueRuleCount > 0 ? "立即补记 \(dueRuleCount) 条到期规则" : "立即检查到期规则")
-                        .appFont(15, weight: .semibold)
+                        .appFont(.primaryButton)
                         .foregroundStyle(dueRuleCount > 0 ? onAccent : Color.appCard)
                         .frame(maxWidth: .infinity)
                         .frame(minHeight: 46)
@@ -73,18 +73,18 @@ struct RecurringRulesView: View {
 
                 if let appliedCount {
                     Text(appliedCount > 0 ? "本次补记 \(appliedCount) 条流水" : "本次未新增流水")
-                        .appFont(12)
+                        .appFont(.footnote)
                         .foregroundStyle(Color.appSecondaryText)
                 }
 
                 if let errorMessage {
                     Text(errorMessage)
-                        .appFont(12)
+                        .appFont(.footnote)
                         .foregroundStyle(Color.appNegative)
                 }
 
                 Text("启动时自动补记。未关联账户或本期需要核对的规则会暂停。点规则行可编辑。")
-                    .appFont(11)
+                    .appFont(.footnote)
                     .foregroundStyle(Color.appTertiaryText)
                     .multilineTextAlignment(.center)
                     .padding(.top, 4)
@@ -108,7 +108,7 @@ struct RecurringRulesView: View {
                     editorTarget = RecurringRuleTarget(rule: nil)
                 } label: {
                     Image(systemName: "plus")
-                        .font(.system(size: 16, weight: .semibold))
+                        .appSymbol(.toolbar)
                         .foregroundStyle(accent)
                 }
                 .accessibilityLabel("新建规则")
@@ -159,29 +159,27 @@ struct RecurringRulesView: View {
                         .frame(width: 30, height: 30)
                         .overlay(
                             Image(systemName: rule.amount >= 0 ? "arrow.down.left" : "arrow.up.right")
-                                .font(.system(size: 13, weight: .semibold))
+                                .appSymbol(.disclosure)
                                 .foregroundStyle(rule.category.colors.onTile)
                         )
 
-                    VStack(alignment: .leading, spacing: 2) {
+                    let details = VStack(alignment: .leading, spacing: 2) {
                         Text(rule.title)
-                            .appFont(15, weight: .medium)
+                            .appFont(.listTitle)
                             .foregroundStyle(Color.appPrimaryText)
                         Text("\(rule.frequency.title) · 下次 \(MoneyFormat.monthDay(rule.nextRunDate))")
-                            .appFont(11)
+                            .appFont(.footnote)
                             .foregroundStyle(Color.appSecondaryText)
                         Text(account?.name ?? "需重新选择关联账户")
-                            .appFont(11)
+                            .appFont(.footnote)
                             .foregroundStyle(account == nil ? Color.appNegative : Color.appSecondaryText)
                     }
 
-                    Spacer(minLength: 8)
-
-                    Text(money.formatted(rule.amount, signed: true))
-                        .appNumber(14, weight: .semibold)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.65)
-                        .foregroundStyle(tint)
+                    ValueRow(
+                        label: details,
+                        value: AmountLabel(text: money.formatted(rule.amount, signed: true), style: .row)
+                            .foregroundStyle(tint)
+                    )
                 }
                 .contentShape(Rectangle())
             }

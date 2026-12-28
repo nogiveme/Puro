@@ -98,7 +98,7 @@ struct SettingsView: View {
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(title).font(.footnote).foregroundStyle(Color.appSecondaryText).padding(.leading, 5)
+            Text(title).appFont(.footnote).foregroundStyle(Color.appSecondaryText).padding(.leading, 5)
             content()
         }
     }
@@ -245,7 +245,7 @@ struct SettingsView: View {
             }
             Text("当前和历史金额均按 Frankfurter 参考汇率折算。记账和 CSV 导入仍使用人民币。")
         }
-        .font(.caption)
+        .appFont(.caption)
         .foregroundStyle(Color.appSecondaryText)
         .padding(.horizontal, 4)
     }

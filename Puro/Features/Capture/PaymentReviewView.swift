@@ -127,7 +127,7 @@ struct PaymentReviewView: View {
         Section {
             LabeledContent("金额（人民币）") {
                 TextField("0.00", text: $form.amount).keyboardType(.decimalPad)
-                    .multilineTextAlignment(.trailing).font(.title3.monospacedDigit())
+                    .multilineTextAlignment(.trailing).appNumber(.row)
             }
             TextField("商户、对方或事由", text: $form.request.scan.merchant)
             Picker("用途", selection: Binding(get: { purpose }, set: { form.changePurpose($0) })) {
@@ -225,7 +225,7 @@ struct PaymentReviewView: View {
             if let key = PaymentCapture.bindingKey(scan), form.request.sourceID != nil {
                 if form.request.sourceID == suggestion {
                     Label("匹配已记住的 \(key)", systemImage: "link")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .appFont(.footnote).foregroundStyle(.secondary)
                 } else {
                     Toggle("记住「\(key)」的对应账户", isOn: $form.request.remember)
                 }

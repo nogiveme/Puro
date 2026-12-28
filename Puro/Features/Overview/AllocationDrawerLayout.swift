@@ -1,30 +1,72 @@
-import Foundation
+import SwiftUI
 
-/// 视口变化时确定一次尺寸。手势只改变展开比例，图表和阴影的尺寸始终不变。
+/// 位移以展开位置为原点，向下为正。只在显示时施加阻尼，接管时保留原始位移。
 struct AllocationDrawerLayout {
     static let handleHeight: CGFloat = 80
+    static let overscrollLimit: CGFloat = 18
     let height: CGFloat
-    private let travel: CGFloat
+    let travel: CGFloat
 
-    init(availableHeight: CGFloat) {
-        height = max(Self.handleHeight, availableHeight - 24)
-        travel = height - Self.handleHeight
+    init(availableHeight: CGFloat, handleHeight: CGFloat = AllocationDrawerLayout.handleHeight) {
+        height = max(handleHeight, availableHeight - 24)
+        travel = height - handleHeight
     }
 
-    func progress(expanded: Bool, translation: CGFloat) -> CGFloat {
-        let start: CGFloat = expanded ? 1 : 0
-        guard travel > 0 else { return start }
-        return min(1, max(0, start - translation / travel))
+    func target(expanded: Bool) -> CGFloat {
+        expanded ? 0 : travel
     }
 
-    func offset(progress: CGFloat) -> CGFloat {
-        travel * (1 - progress)
+    func offset(_ position: CGFloat) -> CGFloat {
+        guard travel > 0 else { return 0 }
+        let bounded = min(travel, max(0, position))
+        let excess = position - bounded
+        return bounded + excess / (1 + abs(excess) / Self.overscrollLimit)
     }
 
-    func shouldExpand(expanded: Bool, translation: CGSize, predictedY: CGFloat) -> Bool {
-        if abs(translation.width) < 6 && abs(translation.height) < 6 {
-            return !expanded
+    func progress(at position: CGFloat) -> CGFloat {
+        guard travel > 0 else { return 0 }
+        return min(1, max(0, 1 - position / travel))
+    }
+
+    struct Drag {
+        let origin: CGFloat
+        private(set) var position: CGFloat
+        private(set) var isTap = true
+
+        init(origin: CGFloat) {
+            self.origin = origin
+            position = origin
         }
-        return progress(expanded: expanded, translation: predictedY) > 0.5
+
+        mutating func update(_ translation: CGSize) {
+            position = origin + translation.height
+            if abs(translation.width) >= 6 || abs(translation.height) >= 6 {
+                isTap = false
+            }
+        }
+
+        func shouldExpand(expanded: Bool, predictedY: CGFloat, travel: CGFloat) -> Bool {
+            isTap ? !expanded : origin + predictedY < travel / 2
+        }
+    }
+
+    struct Snap {
+        private static let spring = Spring(duration: 0.36, bounce: 0.06)
+        let from: CGFloat
+        let to: CGFloat
+        let velocity: CGFloat
+        let start: TimeInterval
+
+        func position(at time: TimeInterval) -> CGFloat {
+            let elapsed = max(0, time - start)
+            guard !finished(at: time) else { return to }
+            return Self.spring.value(
+                fromValue: from, toValue: to, initialVelocity: velocity, time: elapsed
+            )
+        }
+
+        func finished(at time: TimeInterval) -> Bool {
+            time - start >= Self.spring.settlingDuration
+        }
     }
 }

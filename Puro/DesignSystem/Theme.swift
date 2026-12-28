@@ -113,25 +113,3 @@ extension EnvironmentValues {
         set { self[AppAccentKey.self] = newValue }
     }
 }
-
-// MARK: - Typography
-
-/// 自定义字号保留原设计的基准大小，随系统或应用内选择的动态字体缩放。
-private struct ScaledAppFont: ViewModifier {
-    @ScaledMetric var size: CGFloat
-    let weight: Font.Weight
-
-    func body(content: Content) -> some View {
-        content.font(.system(size: size, weight: weight))
-    }
-}
-
-extension View {
-    func appFont(_ size: CGFloat, weight: Font.Weight = .regular) -> some View {
-        modifier(ScaledAppFont(size: size, weight: weight))
-    }
-
-    func appNumber(_ size: CGFloat, weight: Font.Weight = .bold) -> some View {
-        appFont(size, weight: weight).monospacedDigit()
-    }
-}

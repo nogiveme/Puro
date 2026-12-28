@@ -49,11 +49,11 @@ struct InstitutionPickerView: View {
                         } label: {
                             HStack(spacing: 12) {
                                 Image(systemName: "plus.circle.fill")
-                                    .font(.system(size: 20))
+                                    .appSymbol(.action)
                                     .foregroundStyle(accent)
 
                                 Text(customTitle)
-                                    .appFont(15, weight: .medium)
+                                    .appFont(.listTitle)
                                     .foregroundStyle(Color.appPrimaryText)
 
                                 Spacer()
@@ -86,7 +86,7 @@ struct InstitutionPickerView: View {
 
                             if filteredPresets.isEmpty {
                                 Text("没有匹配的机构，可使用上方自定义")
-                                    .appFont(13)
+                                    .appFont(.footnote)
                                     .foregroundStyle(Color.appSecondaryText)
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 28)
@@ -122,10 +122,10 @@ struct InstitutionPickerView: View {
     private var searchField: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 14))
+                .appSymbol(.small)
                 .foregroundStyle(Color.appSecondaryText)
             TextField(excludeWallets ? "搜索银行" : "搜索银行或支付机构", text: $query)
-                .appFont(15)
+                .appFont(.subheadline)
                 .foregroundStyle(Color.appPrimaryText)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -153,14 +153,14 @@ struct InstitutionPickerView: View {
             )
 
             Text(preset.name)
-                .appFont(15, weight: .medium)
+                .appFont(.listTitle)
                 .foregroundStyle(Color.appPrimaryText)
 
             Spacer()
 
             if preset.name == currentName {
                 Image(systemName: "checkmark")
-                    .font(.system(size: 13, weight: .semibold))
+                    .appSymbol(.disclosure)
                     .foregroundStyle(accent)
             }
         }

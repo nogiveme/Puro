@@ -63,7 +63,7 @@ struct InvestmentView: View {
                 header
                 SegmentedTabs(items: InvestmentFilter.allCases, selection: $filter) { $0.title }
                 if let message = quoteStore.errorMessage {
-                    Text(message).font(.footnote).foregroundStyle(Color.appNegative)
+                    Text(message).appFont(.footnote).foregroundStyle(Color.appNegative)
                 }
                 if let selected {
                     groupedHoldings(in: selected)
@@ -72,7 +72,7 @@ struct InvestmentView: View {
                 }
                 if filtered.isEmpty && !allGroups.contains(where: { $0.scopeKey == selected?.key }) {
                     Text("暂无持仓，可在下方添加投资标的")
-                        .appFont(14)
+                        .appFont(.subheadline)
                         .foregroundStyle(Color.appSecondaryText)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 32)
@@ -91,15 +91,6 @@ struct InvestmentView: View {
         .navigationBarBackButtonHidden(true)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) { NavigationBackButton(label: "") }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { begin(.groups) } label: {
-                    Image(systemName: "folder")
-                        .foregroundStyle(Color.appPrimaryText)
-                        .frame(width: 36, height: 36)
-                        .background(Color.appCard, in: Circle())
-                }
-                .accessibilityLabel("管理分组")
-            }
         }
         .sheet(item: $editorTarget) { target in
             AccountEditorView(
@@ -126,24 +117,21 @@ struct InvestmentView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 7) {
-            HStack {
-                Button { begin(.browse) } label: {
-                    HStack(spacing: 7) {
-                        Image(systemName: "building.columns")
-                        Text(name(of: selected)).appFont(15, weight: .semibold)
-                        Image(systemName: "chevron.down").font(.caption)
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(Color.appCard, in: Capsule())
+            Button { begin(.browse) } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "building.columns")
+                    Text(name(of: selected)).appFont(.sectionTitle)
+                    Image(systemName: "chevron.down").appSymbol(.disclosure)
                 }
-                .buttonStyle(.plain)
-                Spacer()
-                Text("投资账户").font(.footnote).foregroundStyle(Color.appSecondaryText)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(Color.appCard, in: Capsule())
             }
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.bottom, 12)
-            AmountText(value: scopedInvestments.reduce(0) { $0 + $1.balance }, size: 38, hidden: amountsHidden)
-            Text("持仓市值").font(.footnote).foregroundStyle(Color.appSecondaryText)
+            AmountText(value: scopedInvestments.reduce(0) { $0 + $1.balance }, style: .hero, hidden: amountsHidden)
+            Text("持仓市值").appFont(.footnote).foregroundStyle(Color.appSecondaryText)
         }
     }
 
@@ -154,11 +142,14 @@ struct InvestmentView: View {
                 VStack(spacing: 10) {
                     Button { selected = scope } label: {
                         HStack {
-                            Text(name(of: scope)).appFont(15, weight: .semibold)
-                            Spacer()
-                            AmountText(value: items.reduce(0) { $0 + $1.balance }, size: 15,
-                                       weight: .medium, hidden: amountsHidden)
-                            Image(systemName: "chevron.right").font(.caption)
+                            ValueRow(
+                                label: Text(name(of: scope)).appFont(.sectionTitle),
+                                value: AmountText(
+                                    value: items.reduce(0) { $0 + $1.balance },
+                                    style: .subtotal, hidden: amountsHidden
+                                )
+                            )
+                            Image(systemName: "chevron.right").appSymbol(.disclosure)
                         }
                     }
                     .buttonStyle(.plain)
@@ -167,7 +158,7 @@ struct InvestmentView: View {
             }
         }
         if let unassigned = grouped[nil], !unassigned.isEmpty {
-            Text("待核对归属 · 编辑持仓选择账户").font(.footnote)
+            Text("待核对归属 · 编辑持仓选择账户").appFont(.footnote)
             holdings(unassigned)
         }
     }
@@ -190,24 +181,21 @@ struct InvestmentView: View {
     }
 
     private var actions: some View {
-        VStack(spacing: 14) {
-            SettingsCard {
-                Button { begin(.groups) } label: {
-                    SettingsRow(symbol: "folder", title: "管理分组") { SettingsDisclosure() }
-                }
+        SettingsCard {
+            Menu {
+                Button("添加投资标的", systemImage: "magnifyingglass") { begin(.add) }
+                Button("手动录入持仓", systemImage: "square.and.pencil") { begin(.manual) }
+                Button("识别持仓截图", systemImage: "text.viewfinder") { router.push(.capture) }
+            } label: {
+                SettingsRow(symbol: "plus", title: "新增持仓") { SettingsDisclosure() }
             }
-            SettingsCard {
-                Menu {
-                    Button("添加投资标的", systemImage: "magnifyingglass") { begin(.add) }
-                    Button("手动录入持仓", systemImage: "square.and.pencil") { begin(.manual) }
-                    Button("识别持仓截图", systemImage: "text.viewfinder") { router.push(.capture) }
-                } label: {
-                    SettingsRow(symbol: "plus", title: "新增持仓") { SettingsDisclosure() }
-                }
-                SettingsDivider()
-                Button { showAccountManager = true } label: {
-                    SettingsRow(symbol: "building.columns", title: "管理投资账户") { SettingsDisclosure() }
-                }
+            SettingsDivider()
+            Button { begin(.groups) } label: {
+                SettingsRow(symbol: "folder", title: "管理分组") { SettingsDisclosure() }
+            }
+            SettingsDivider()
+            Button { showAccountManager = true } label: {
+                SettingsRow(symbol: "building.columns", title: "管理投资账户") { SettingsDisclosure() }
             }
         }
         .buttonStyle(.plain)
@@ -281,42 +269,40 @@ struct InvestmentView: View {
             redUpGreenDown: redUpGreenDown
         )
 
+        let identity = VStack(alignment: .leading, spacing: 3) {
+            Text(account.name.isEmpty ? account.ticker : account.name)
+                .appFont(.listTitle)
+                .foregroundStyle(Color.appPrimaryText)
+            Text(account.ticker.isEmpty ? account.subType.title : account.ticker)
+                .appNumber(.secondary)
+                .foregroundStyle(Color.appSecondaryText)
+        }
+        let balance = VStack(alignment: .trailing, spacing: 5) {
+            AmountText(
+                value: account.balance,
+                style: .row,
+                hidden: amountsHidden
+            )
+            ChangeChip(
+                text: account.holdingCheckedAt != nil && account.quoteFetchedAt == nil
+                    ? "待刷新" : MoneyFormat.percent(account.dayChangePercent),
+                tint: tint
+            )
+        }
+
         return Button {
             router.push(.investmentDetail(account.id))
         } label: {
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(account.name.isEmpty ? account.ticker : account.name)
-                        .appFont(16, weight: .semibold)
-                        .foregroundStyle(Color.appPrimaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    Text(account.ticker.isEmpty ? account.subType.title : account.ticker)
-                        .appNumber(11, weight: .regular)
-                        .foregroundStyle(Color.appSecondaryText)
-                        .lineLimit(1)
-                }
-
-                Spacer(minLength: 4)
-
+            ViewThatFits(in: .horizontal) {
                 if let points = quoteStore.quote(for: account)?.sparkline, points.count > 1 {
-                    SparklineView(points: points, color: tint)
+                    HStack(spacing: 10) {
+                        identity.fixedSize()
+                        Spacer(minLength: 4)
+                        SparklineView(points: points, color: tint)
+                        balance.fixedSize()
+                    }
                 }
-
-                VStack(alignment: .trailing, spacing: 5) {
-                    AmountText(
-                        value: account.balance,
-                        size: 16,
-                        weight: .semibold,
-                        hidden: amountsHidden
-                    )
-                    ChangeChip(
-                        text: account.holdingCheckedAt != nil && account.quoteFetchedAt == nil
-                            ? "待刷新" : MoneyFormat.percent(account.dayChangePercent),
-                        tint: tint,
-                        size: 11
-                    )
-                }
+                ValueRow(label: identity, value: balance)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)

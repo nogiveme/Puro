@@ -49,13 +49,13 @@ struct TreemapView: View {
         } label: {
             VStack(alignment: .leading, spacing: 3) {
                 Text(block.entry.label)
-                    .appFont(12, weight: .semibold)
+                    .appFont(.footnote)
                 Text(amountsHidden ? "\(money.currency.symbol)••••" : money.formatted(block.entry.amount))
-                    .appNumber(15, weight: .bold)
+                    .appNumber(.subtotal)
             }
             .foregroundStyle(block.entry.colors.onTile)
             .lineLimit(1)
-            .minimumScaleFactor(0.7)
+            .minimumScaleFactor(0.85)
             .padding(.horizontal, width < 80 ? 4 : 10)
             .padding(.vertical, 10)
             .frame(width: width, height: height, alignment: .topLeading)

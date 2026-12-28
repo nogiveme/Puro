@@ -47,7 +47,7 @@ struct InvestmentAccountsView: View {
             ScrollView {
                 VStack(spacing: 14) {
                     if let issue {
-                        Text(issue).appFont(13).foregroundStyle(Color.appNegative)
+                        Text(issue).appFont(.footnote).foregroundStyle(Color.appNegative)
                     }
                     SectionCard(padding: 0) {
                         VStack(spacing: 0) {
@@ -59,7 +59,7 @@ struct InvestmentAccountsView: View {
                             }
                             if accounts.isEmpty {
                                 Text("点右上角加号新建投资账户，也可直接使用默认账户。")
-                                    .appFont(13)
+                                    .appFont(.footnote)
                                     .foregroundStyle(Color.appSecondaryText)
                                     .multilineTextAlignment(.center)
                                     .frame(maxWidth: .infinity)
@@ -70,7 +70,7 @@ struct InvestmentAccountsView: View {
                     }
 
                     Text("「全部账户」仅供汇总。长按可修改名称，移除持仓、券商现金及分组后才能删除账户。")
-                        .appFont(11)
+                        .appFont(.footnote)
                         .foregroundStyle(Color.appTertiaryText)
                         .multilineTextAlignment(.center)
                         .padding(.top, 4)
@@ -96,7 +96,7 @@ struct InvestmentAccountsView: View {
                         isShowingAlert = true
                     } label: {
                         Image(systemName: "plus")
-                            .font(.system(size: 16, weight: .semibold))
+                            .appSymbol(.toolbar)
                             .foregroundStyle(accent)
                     }
                     .accessibilityLabel("新建投资账户")
@@ -127,19 +127,19 @@ struct InvestmentAccountsView: View {
                 Circle()
                     .fill(accent.opacity(0.14))
                 Image(systemName: "building.columns.fill")
-                    .font(.system(size: 13, weight: .semibold))
+                    .appSymbol(.disclosure)
                     .foregroundStyle(accent)
             }
             .frame(width: 32, height: 32)
 
             Text(account.name)
-                .appFont(15, weight: .medium)
+                .appFont(.listTitle)
                 .foregroundStyle(Color.appPrimaryText)
 
             Spacer(minLength: 8)
 
             Text("\(holdingCount(for: account)) 个持仓")
-                .appFont(12)
+                .appFont(.footnote)
                 .foregroundStyle(Color.appSecondaryText)
         }
         .padding(.horizontal, 14)

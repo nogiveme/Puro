@@ -34,13 +34,13 @@ struct CardReviewView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("哪一张是你的卡？").appFont(24, weight: .bold)
+                    Text("哪一张是你的卡？").appFont(.title)
                     if kindConflict {
                         Text("最相似的卡面属于另一种卡片类型，请先核对借记卡或信用卡。")
-                            .appFont(14).foregroundStyle(.orange)
+                            .appFont(.subheadline).foregroundStyle(.orange)
                     }
                     Text("找到了 \(candidates.count) 张相似卡面，请核对颜色和版次。")
-                        .appFont(14).foregroundStyle(Color.appSecondaryText)
+                        .appFont(.subheadline).foregroundStyle(Color.appSecondaryText)
                         .padding(.bottom, 8)
                     ForEach(candidates) { candidate in
                         if let first = candidate.products.first {
@@ -57,7 +57,7 @@ struct CardReviewView: View {
                         }
                     }
                     if let current, current.products.count > 1 {
-                        Text("核对发卡行与卡产品").appFont(17, weight: .semibold).padding(.top, 8)
+                        Text("核对发卡行与卡产品").appFont(.listTitle).padding(.top, 8)
                         ForEach(current.products) { choice in
                             let selection = CardSelection(choice)
                             CardChoiceRow(artworkID: nil, title: choice.name, caption: choice.subtitle,
@@ -73,7 +73,7 @@ struct CardReviewView: View {
                         Spacer()
                         Button("手动查找", action: manual)
                     }
-                    .appFont(15)
+                    .appFont(.subheadline)
                     .frame(minHeight: 44)
                     .padding(.horizontal, 8)
                 }
@@ -126,7 +126,7 @@ struct CardCatalogView: View {
             ScrollView {
                 LazyVStack(spacing: 10) {
                     Button("暂不添加卡面", action: skip)
-                        .appFont(14).frame(minHeight: 44)
+                        .appFont(.subheadline).frame(minHeight: 44)
                     if busy && results.isEmpty {
                         ProgressView().padding()
                     } else if let error {
@@ -228,8 +228,8 @@ private struct CardChoiceRow: View {
                         .frame(width: 102, height: 72)
                 }
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(title).appFont(15, weight: .semibold).foregroundStyle(Color.appPrimaryText)
-                    Text(caption).appFont(12).foregroundStyle(Color.appSecondaryText)
+                    Text(title).appFont(.listTitle).foregroundStyle(Color.appPrimaryText)
+                    Text(caption).appFont(.footnote).foregroundStyle(Color.appSecondaryText)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if let selected {

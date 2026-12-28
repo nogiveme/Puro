@@ -53,7 +53,7 @@ struct QuickActionSheet: View {
                 VStack(spacing: 14) {
                     if activeAccounts.isEmpty || (mode == .transfer && activeAccounts.count < 2) {
                         Text(mode == .transfer ? "转账需要两笔可用的流动资金。" : "请先新增流动资金。")
-                            .appFont(14)
+                            .appFont(.subheadline)
                             .foregroundStyle(Color.appSecondaryText)
                     }
                     if mode == .updateBalance {
@@ -69,7 +69,7 @@ struct QuickActionSheet: View {
 
                     if let errorMessage {
                         Text(errorMessage)
-                            .appFont(12)
+                            .appFont(.footnote)
                             .foregroundStyle(Color.appNegative)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -111,28 +111,15 @@ struct QuickActionSheet: View {
                         .frame(width: 34, height: 34)
                         .overlay(
                             Image(systemName: selectedAccount?.symbolName ?? "building.columns.fill")
-                                .font(.system(size: 14, weight: .semibold))
+                                .appSymbol(.small)
                                 .foregroundStyle(accent)
                         )
                 }
 
-                Text(selectedAccount?.name ?? "选择账户")
-                    .appFont(15, weight: .medium)
-                    .foregroundStyle(Color.appPrimaryText)
-                    .lineLimit(1)
-
-                Spacer(minLength: 8)
-
-                if let account = selectedAccount, !hidden {
-                    Text(money.formatted(account.balance))
-                        .appNumber(15, weight: .semibold)
-                        .foregroundStyle(Color.appPrimaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                }
+                accountLabel(selectedAccount)
 
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 11, weight: .semibold))
+                    .appSymbol(.disclosure)
                     .foregroundStyle(Color.appTertiaryText)
             }
             .padding(.horizontal, 14)
@@ -154,32 +141,30 @@ struct QuickActionSheet: View {
         } label: {
             HStack(spacing: 12) {
                 Text(title)
-                    .appFont(13)
+                    .appFont(.footnote)
                     .foregroundStyle(Color.appSecondaryText)
                     .fixedSize(horizontal: true, vertical: false)
 
-                Text(account?.name ?? "选择账户")
-                    .appFont(15, weight: .medium)
-                    .foregroundStyle(Color.appPrimaryText)
-                    .lineLimit(1)
-
-                Spacer(minLength: 8)
-
-                if let account, !hidden {
-                    Text(money.formatted(account.balance))
-                        .appNumber(14, weight: .semibold)
-                        .foregroundStyle(Color.appSecondaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                }
+                accountLabel(account)
 
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 11, weight: .semibold))
+                    .appSymbol(.disclosure)
                     .foregroundStyle(Color.appTertiaryText)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
             .background(Color.appElevated, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+    }
+
+    @ViewBuilder private func accountLabel(_ account: AssetAccount?) -> some View {
+        let name = Text(account?.name ?? "选择账户")
+            .appFont(.listTitle)
+            .foregroundStyle(Color.appPrimaryText)
+        if let account, !hidden {
+            ValueRow(label: name, value: AmountText(value: account.balance, style: .subtotal))
+        } else {
+            name.frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -189,14 +174,11 @@ struct QuickActionSheet: View {
         VStack(spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(money.inputPrefix)
-                    .appNumber(24, weight: .semibold)
+                    .appFont(.title)
                     .foregroundStyle(Color.appPrimaryText)
                     .fixedSize()
-                Text(displayAmount)
-                    .appNumber(40, weight: .bold)
+                AmountLabel(text: displayAmount, style: .hero)
                     .foregroundStyle(Color.appPrimaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.4)
                 RoundedRectangle(cornerRadius: 1)
                     .fill(accent)
                     .frame(width: 2, height: 36)
@@ -231,7 +213,7 @@ struct QuickActionSheet: View {
 
     private var noteField: some View {
         TextField("备注（可选）", text: $note)
-            .appFont(14)
+            .appFont(.subheadline)
             .foregroundStyle(Color.appPrimaryText)
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
@@ -243,7 +225,7 @@ struct QuickActionSheet: View {
     private var saveButton: some View {
         Button(action: save) {
             Text(mode == .updateBalance ? "保存更新" : "确认转账")
-                .appFont(16, weight: .semibold)
+                .appFont(.primaryButton)
                 .foregroundStyle(onAccent)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: 50)

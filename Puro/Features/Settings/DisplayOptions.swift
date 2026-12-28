@@ -26,14 +26,14 @@ struct CurrencySelectionView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text("选择显示币种").font(.footnote).foregroundStyle(Color.appSecondaryText)
+                Text("选择显示币种").appFont(.footnote).foregroundStyle(Color.appSecondaryText)
                 LazyVGrid(columns: columns, spacing: 10) {
                     ForEach(AppCurrency.allCases) { item in
                         choice(item)
                     }
                 }
                 Text("按参考汇率换算显示金额，账本始终使用人民币。")
-                    .font(.footnote)
+                    .appFont(.footnote)
                     .foregroundStyle(Color.appSecondaryText)
             }
             .padding(Theme.Spacing.screen)
@@ -54,13 +54,13 @@ struct CurrencySelectionView: View {
             dismiss()
         } label: {
             HStack(spacing: 7) {
-                CurrencyLabel(currency: item).font(.body.weight(.semibold))
+                CurrencyLabel(currency: item).appFont(.listTitle)
                 Spacer(minLength: 0)
                 if selected {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(accent)
                 }
             }
-            .minimumScaleFactor(0.8)
+            .minimumScaleFactor(0.85)
             .lineLimit(1)
             .foregroundStyle(Color.appPrimaryText)
             .padding(.horizontal, 14)
@@ -83,14 +83,18 @@ struct FontSelectionView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 15) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("示例").font(.footnote).foregroundStyle(Color.appSecondaryText)
-                    AmountText(value: 428_650, size: 36)
-                    Text("我的净资产").appFont(17)
+                    Text("净资产").appFont(.largeTitle).foregroundStyle(Color.appSecondaryText)
+                    AmountText(value: 428_650, style: .hero)
+                    ValueRow(
+                        label: Text("投资").appFont(.listTitle),
+                        value: AmountText(value: 85_200, style: .row)
+                    )
+                    Text("示例金额").appFont(.footnote).foregroundStyle(Color.appSecondaryText)
                 }
                 .padding(24)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .appCardStyle()
-                Text("选择字号").font(.footnote).foregroundStyle(Color.appSecondaryText)
+                Text("选择字号").appFont(.footnote).foregroundStyle(Color.appSecondaryText)
                 SettingsCard {
                     ForEach(AppFontSize.allCases, id: \.self) { item in
                         Button { fontSize = item } label: {

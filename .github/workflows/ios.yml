@@ -30,7 +30,7 @@ jobs:
           persist-credentials: false
       - name: Build Puro and run unit tests
         run: bash Scripts/test-ios.sh -resultBundlePath "$RUNNER_TEMP/Puro.xcresult"
-      - name: Export light and dark simulator screenshots
+      - name: Export standard and extra-large simulator screenshots
         run: |
           cd "$RUNNER_TEMP"
           xcrun xcresulttool export attachments --path Puro.xcresult --output-path attachments
@@ -41,7 +41,7 @@ jobs:
           output.mkdir()
           for test in json.loads((source / "manifest.json").read_text()):
               for item in test["attachments"]:
-                  match = re.search(r"graphite-(home|allocation|investment|trend|balance)-(light|dark)", item["suggestedHumanReadableName"])
+                  match = re.search(r"graphite-(home|allocation|investment|trend|balance)-(light|dark|extra-large)", item["suggestedHumanReadableName"])
                   if match:
                       (source / item["exportedFileName"]).rename(output / (match[0] + ".png"))
           PY

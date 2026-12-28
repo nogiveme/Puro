@@ -11,6 +11,7 @@ struct LiquidAssetsView: View {
     @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
 
     @State private var section = WalletSection.debit
+    @State private var viewportHeight: CGFloat = 0
     @State private var isSearching = false
     @State private var searchText = ""
     @State private var preferList = false
@@ -53,20 +54,15 @@ struct LiquidAssetsView: View {
                 balance
                 if isSearching { searchField }
                 tabs
-                let items = filteredAccounts
-                if items.isEmpty {
-                    emptyState
-                } else {
-                    GroupSections(scope: section.scope, accounts: items, onAdd: newGroupItem) { grouped in
-                        WalletStack(accounts: grouped, useList: list, hidden: amountsHidden, open: open)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                footerButtons
+                walletContent
             }
-            .frame(maxWidth: 580, alignment: .leading)
+            .frame(maxWidth: 580, minHeight: viewportHeight, alignment: .topLeading)
             .padding(.horizontal, Theme.Spacing.screen)
-            .padding(.bottom, 24)
+        }
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            geometry.containerSize.height
+        } action: { _, height in
+            viewportHeight = height
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
@@ -120,16 +116,41 @@ struct LiquidAssetsView: View {
         }
     }
 
+    // 只在标签下方识别切换，保留标签栏自身的横向滚动和搜索框选词。
+    private var walletContent: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            let items = filteredAccounts
+            if items.isEmpty {
+                emptyState
+            } else {
+                GroupSections(scope: section.scope, accounts: items, onAdd: newGroupItem) { grouped in
+                    WalletStack(accounts: grouped, useList: list, hidden: amountsHidden, open: open)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            footerButtons
+        }
+        .padding(.bottom, 24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .contentShape(Rectangle())
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 20, coordinateSpace: .global)
+                .onEnded { value in
+                    section = section.afterSwipe(value.translation, predicted: value.predictedEndTranslation)
+                }
+        )
+    }
+
     private var balance: some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("可用余额").appFont(14).foregroundStyle(Color.appSecondaryText)
-                AmountText(value: total, size: 34, hidden: amountsHidden)
+                Text("可用余额").appFont(.subheadline).foregroundStyle(Color.appSecondaryText)
+                AmountText(value: total, style: .hero, hidden: amountsHidden)
             }
             Spacer(minLength: 0)
             Button { amountsHidden.toggle() } label: {
                 Image(systemName: amountsHidden ? "eye.slash" : "eye")
-                    .font(.system(size: 18, weight: .medium))
+                    .appSymbol(.toolbar)
                     .foregroundStyle(Color.appSecondaryText)
                     .frame(width: 44, height: 44)
             }
@@ -139,14 +160,14 @@ struct LiquidAssetsView: View {
     }
 
     private var tabs: some View {
-        HStack(spacing: 4) {
+        ScrollViewReader { proxy in
             ScrollView(.horizontal) {
                 HStack(spacing: 6) {
                     ForEach(WalletSection.allCases) { tab in
                         let selected = section == tab
                         Button { section = tab } label: {
                             Text(tab.rawValue)
-                                .appFont(14, weight: .semibold)
+                                .appFont(.sectionTitle)
                                 .foregroundStyle(selected ? onAccent : Color.appPrimaryText)
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 10)
@@ -159,12 +180,9 @@ struct LiquidAssetsView: View {
                 }
             }
             .scrollIndicators(.hidden)
-            Button { managing = true } label: {
-                Image(systemName: "folder")
-                    .foregroundStyle(Color.appSecondaryText)
-                    .frame(width: 44, height: 44)
+            .onChange(of: section) { _, selected in
+                proxy.scrollTo(selected)
             }
-            .accessibilityLabel("管理分组")
         }
     }
 
@@ -186,7 +204,7 @@ struct LiquidAssetsView: View {
 
     private func toolIcon(_ name: String) -> some View {
         Image(systemName: name)
-            .font(.system(size: 16, weight: .medium))
+            .appSymbol(.toolbar)
             .foregroundStyle(Color.appPrimaryText)
             .frame(width: 36, height: 36)
             .background(Color.appCard, in: Circle())
@@ -195,12 +213,12 @@ struct LiquidAssetsView: View {
     private var emptyState: some View {
         VStack(spacing: 10) {
             Image(systemName: "wallet.pass")
-                .font(.system(size: 26))
+                .appSymbol(.feature)
                 .foregroundStyle(Color.appTertiaryText)
             Text(search.isEmpty ? "暂无\(section.rawValue)" : "没有匹配的明细")
-                .appFont(15, weight: .medium)
+                .appFont(.sectionTitle)
             if section == .credit {
-                Text("信用卡待还金额计入负债，已从可用余额中排除。").appFont(13)
+                Text("信用卡待还金额计入负债，已从可用余额中排除。").appFont(.footnote)
             }
         }
         .multilineTextAlignment(.center)
@@ -214,7 +232,7 @@ struct LiquidAssetsView: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(Color.appSecondaryText)
             TextField("搜索\(section.rawValue)或分组", text: $searchText)
-                .appFont(15)
+                .appFont(.subheadline)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
             if !searchText.isEmpty {
@@ -284,6 +302,21 @@ struct LiquidAssetsView: View {
         guard let pending else { return }
         editorTarget = AccountEditorTarget(category: pending.category, account: nil, cardSelection: pending)
         self.pending = nil
+    }
+}
+
+extension WalletSection {
+    func afterSwipe(_ translation: CGSize, predicted: CGSize) -> Self {
+        let dx = translation.width
+        let distance = abs(dx)
+        guard distance >= 24, distance > abs(translation.height) * 1.5,
+              distance >= 54 || (abs(predicted.width) >= 100 && predicted.width.sign == dx.sign)
+        else { return self }
+
+        let sections = Self.allCases
+        guard let index = sections.firstIndex(of: self) else { return self }
+        let next = index + (dx < 0 ? 1 : -1)
+        return sections.indices.contains(next) ? sections[next] : self
     }
 }
 

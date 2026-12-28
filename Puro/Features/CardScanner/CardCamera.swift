@@ -1,12 +1,15 @@
 import AVFoundation
 import CoreImage
+@preconcurrency import CoreGraphics
 import SwiftUI
 import UIKit
 
 enum CameraEvent: Sendable {
     case opened(torch: Bool)
     case progress(CardCaptureProgress)
-    case photo(Data)
+    case photo(Data, viewport: CGSize, portrait: Bool)
+    case matched(CardArtMatch)
+    case recognitionFailed(String)
     case interrupted
 }
 
@@ -25,10 +28,18 @@ final class CardCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
     private var gate = CardCaptureGate()
     private var lastAnalysis = -Double.infinity
     private var request: Int64?
-    private var manual = false
+    private var capturePortrait = false
+    private let kind: CardKind
+    private var locator = CardLocator()
+    private var matchTask: Task<Void, Never>?
+    private var generation = UUID()
+    private var wideZoom: CGFloat = 1
+    private var userZoom = false
+    private var initialFocusTime: Double?
     private var observers: [NSObjectProtocol] = []
 
-    init(receive: @escaping @MainActor @Sendable (CameraEvent) -> Void) {
+    init(kind: CardKind, receive: @escaping @MainActor @Sendable (CameraEvent) -> Void) {
+        self.kind = kind
         self.receive = receive
     }
 
@@ -41,13 +52,12 @@ final class CardCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
     func layout(size: CGSize, rotation: CGFloat) {
         guard size.width > 0, size.height > 0 else { return }
         queue.async { [self] in
-            guard active, viewport != size || angle != rotation else { return }
+            guard active, request == nil, viewport != size || angle != rotation else { return }
             viewport = size
             angle = rotation
-            gate = CardCaptureGate()
-            request = nil
-            manual = false
-            if device == nil {
+            resetAnalysis()
+            let firstLayout = device == nil
+            if firstLayout {
                 do { try configure() } catch { fail(); return }
             }
             for connection in [video.connection(with: .video), still.connection(with: .video)] {
@@ -63,36 +73,34 @@ final class CardCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
                 session.startRunning()
                 guard session.isRunning else { fail(); return }
             }
-            focus(at: CGPoint(x: 0.5, y: 0.5), updateZoom: true)
+            focus(at: CGPoint(x: 0.5, y: 0.5), updateZoom: firstLayout)
             emit(.opened(torch: device?.isTorchAvailable == true))
         }
     }
 
     private func focus(at point: CGPoint, updateZoom: Bool) {
         dispatchPrecondition(condition: .onQueue(queue))
-        guard active, !gate.fired, let device else { return }
+        guard active, request == nil, let device else { return }
         do {
             try device.lockForConfiguration()
             defer { device.unlockForConfiguration() }
             if updateZoom {
-                let format = device.activeFormat
-                let dimensions = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
-                let zoom = CardFraming.zoom(
-                    minimumFocusMM: device.minimumFocusDistance, horizontalFOV: CGFloat(format.videoFieldOfView),
-                    sensor: CGSize(width: CGFloat(dimensions.width), height: CGFloat(dimensions.height)),
-                    viewport: viewport, rotated: angle == 90 || angle == 270,
-                    maximumZoom: device.maxAvailableVideoZoomFactor)
-                device.videoZoomFactor = max(device.minAvailableVideoZoomFactor, zoom)
+                if device.activePrimaryConstituentDeviceSwitchingBehavior != .unsupported {
+                    device.setPrimaryConstituentDeviceSwitchingBehavior(.auto, restrictedSwitchingBehaviorConditions: [])
+                }
+                // The first switch-over on an ultra-wide + wide device is
+                // the field of view of its main camera, not raw zoom 1.
+                wideZoom = CGFloat(device.virtualDeviceSwitchOverVideoZoomFactors.first?.doubleValue ?? 1)
+                device.videoZoomFactor = CardFraming.zoom(wideZoom, minimum: device.minAvailableVideoZoomFactor,
+                                                         maximum: device.maxAvailableVideoZoomFactor, wide: wideZoom)
             }
-            if device.isAutoFocusRangeRestrictionSupported { device.autoFocusRangeRestriction = .near }
             if device.isFocusPointOfInterestSupported { device.focusPointOfInterest = point }
             if device.isFocusModeSupported(.continuousAutoFocus) {
                 device.focusMode = .continuousAutoFocus
             } else if device.isFocusModeSupported(.autoFocus) {
                 device.focusMode = .autoFocus
             }
-            gate = CardCaptureGate()
-            manual = false
+            resetAnalysis()
         } catch {
             // Keep the session usable with the device's default focus settings.
         }
@@ -105,13 +113,19 @@ final class CardCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
     private func configure() throws {
         session.beginConfiguration()
         defer { session.commitConfiguration() }
-        guard let camera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)
-        else { throw ScanGuidance.invalid }
-        let input = try AVCaptureDeviceInput(device: camera)
         if session.canSetSessionPreset(.photo) { session.sessionPreset = .photo }
-        guard session.canAddInput(input) else { throw ScanGuidance.invalid }
-        session.addInput(input)
-        device = camera
+        let types: [AVCaptureDevice.DeviceType] = [.builtInTripleCamera, .builtInDualWideCamera, .builtInWideAngleCamera]
+        for type in types {
+            guard let camera = AVCaptureDevice.default(type, for: .video, position: .back) else { continue }
+            if camera.isVirtualDevice && !camera.constituentDevices.contains(where: {
+                $0.deviceType == .builtInUltraWideCamera && $0.isFocusModeSupported(.continuousAutoFocus)
+            }) { continue }
+            guard let input = try? AVCaptureDeviceInput(device: camera), session.canAddInput(input) else { continue }
+            session.addInput(input)
+            device = camera
+            break
+        }
+        guard device != nil else { throw ScanGuidance.invalid }
         guard session.canAddOutput(still) else { throw ScanGuidance.invalid }
         session.addOutput(still)
         video.alwaysDiscardsLateVideoFrames = true
@@ -149,6 +163,7 @@ final class CardCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
     private func shutDown() {
         guard active else { return }
         active = false
+        resetAnalysis()
         request = nil
         video.setSampleBufferDelegate(nil, queue: nil)
         observers.forEach { NotificationCenter.default.removeObserver($0) }
@@ -158,55 +173,138 @@ final class CardCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
 
     func setTorch(_ enabled: Bool) {
         queue.async { [self] in
-            guard active, !gate.fired, let device, device.hasTorch else { return }
+            guard active, request == nil, let device, device.hasTorch else { return }
             do {
                 try device.lockForConfiguration()
                 defer { device.unlockForConfiguration() }
                 if enabled { try device.setTorchModeOn(level: 0.45) }
                 else { device.torchMode = .off }
-                gate = CardCaptureGate()
+                resetAnalysis()
             } catch {
                 emit(.opened(torch: false))
             }
         }
     }
 
-    func shutter() {
+    private func resetAnalysis() {
+        matchTask?.cancel()
+        matchTask = nil
+        generation = UUID()
+        gate = CardCaptureGate()
+        locator = CardLocator()
+        initialFocusTime = nil
+        lastAnalysis = -.infinity
+    }
+
+    func pinch(by scale: CGFloat) {
         queue.async { [self] in
-            if active && !gate.fired { manual = true }
+            guard active, request == nil, let device, scale.isFinite, scale > 0 else { return }
+            userZoom = true
+            zoom(to: device.videoZoomFactor * scale, device: device)
         }
+    }
+
+    private func zoom(to value: CGFloat, device: AVCaptureDevice) {
+        guard (try? device.lockForConfiguration()) != nil else { return }
+        defer { device.unlockForConfiguration() }
+        device.videoZoomFactor = CardFraming.zoom(value, minimum: device.minAvailableVideoZoomFactor,
+                                                  maximum: device.maxAvailableVideoZoomFactor, wide: wideZoom)
+        resetAnalysis()
+    }
+
+    func shutter(portrait: Bool) {
+        queue.async { [self] in takePhoto(portrait: portrait) }
+    }
+
+    private func takePhoto(portrait: Bool) {
+        guard active, request == nil, session.isRunning else { return }
+        resetAnalysis()
+        let settings = AVCapturePhotoSettings()
+        capturePortrait = portrait
+        request = settings.uniqueID
+        emit(.progress(CardCaptureProgress(guidance: .capturing, fraction: 1)))
+        still.capturePhoto(with: settings, delegate: self)
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
                        from connection: AVCaptureConnection) {
         dispatchPrecondition(condition: .onQueue(queue))
-        guard active, !gate.fired, let device else { return }
+        guard active, request == nil, matchTask == nil, let device else { return }
         let time = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
-        guard time.isFinite, (manual || time - lastAnalysis >= 0.095),
+        guard time.isFinite, time - lastAnalysis >= 0.28,
               let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         lastAnalysis = time
+        if initialFocusTime == nil { initialFocusTime = time }
+        // Some lenses continuously adjust at short distances. After the
+        // initial settling period let actual sharpness decide.
+        if time - (initialFocusTime ?? time) < 0.35 && (device.isAdjustingFocus || device.isAdjustingExposure) {
+            emit(.progress(CardCaptureProgress(guidance: .focusing)))
+            return
+        }
         autoreleasepool {
             let original = CIImage(cvPixelBuffer: buffer)
             let size = original.extent.size
             let scale = min(1, 860 / max(size.width, size.height))
             let image = original.transformed(by: .init(scaleX: scale, y: scale))
-            let cards = (try? CardImaging.outlines(in: image)) ?? []
-            let positions = cards.map { $0.aspectFill(from: image.extent.size, into: viewport) }
-            let progress = gate.sample(
-                outlines: positions, viewport: viewport, at: time, focusStable:
-                    !device.isAdjustingFocus && !device.isAdjustingExposure, manual: manual
-            ) {
-                guard let first = cards.first, let card = try? CardImaging.straighten(image, outline: first)
-                else { return .invalid }
-                return CardImaging.quality(card, checkBack: true)
+            var located = false
+            do {
+                let region = try CardImaging.locate(image, viewport: viewport, tracker: &locator, at: time)
+                let card = region.outline?.aspectFill(from: image.extent.size, into: viewport)
+                located = card != nil
+                if !userZoom, region.detected, let card,
+                   let value = CardFraming.zoomOut(for: card, viewport: viewport, current: device.videoZoomFactor,
+                                                   minimum: device.minAvailableVideoZoomFactor) {
+                    zoom(to: value, device: device)
+                    return
+                }
+                let crop = try CardImaging.crop(image, viewport: viewport, portrait: card?.portrait ?? false)
+                recognize(crop, at: time, card: card, detected: region.detected)
+            } catch {
+                gate = CardCaptureGate()
+                let issue = error as? ScanGuidance ?? .align
+                emit(.progress(CardCaptureProgress(guidance: !located && issue == .blur ? .align : issue)))
             }
-            manual = false
-            guard let progress else { return }
-            emit(.progress(progress))
-            if progress.ready {
-                let settings = AVCapturePhotoSettings()
-                request = settings.uniqueID
-                still.capturePhoto(with: settings, delegate: self)
+        }
+    }
+
+    private func recognize(_ image: CGImage, at time: TimeInterval, card: CardOutline?, detected: Bool) {
+        let token = generation
+        // At most one frame is in flight. Never enqueue a backlog of frames.
+        matchTask = Task { [weak self, kind] in
+            let result: Result<CardArtMatch, Error>
+            do {
+                result = .success(try await CardArtStore.shared.match(image, kind: kind))
+            } catch CardArtFailure.wrongKind {
+                result = .success(.none)
+            } catch {
+                result = .failure(error)
+            }
+            guard !Task.isCancelled else { return }
+            self?.queue.async { [weak self] in
+                guard let self, self.active, self.generation == token else { return }
+                self.matchTask = nil
+                self.finish(result, at: time, card: card, detected: detected)
+            }
+        }
+    }
+
+    private func finish(_ result: Result<CardArtMatch, Error>, at time: TimeInterval,
+                        card: CardOutline?, detected: Bool) {
+        switch result {
+        case .failure(let error):
+            emit(.recognitionFailed(error.localizedDescription))
+            shutDown()
+        case .success(let match):
+            switch gate.sample(match, at: time, card: card, detected: detected, viewport: viewport) {
+            case .scanning(let progress):
+                emit(.progress(progress))
+            case .review:
+                emit(.progress(CardCaptureProgress(guidance: .capturing, fraction: 1)))
+                emit(.matched(match))
+                shutDown()
+            case .unmatched:
+                emit(.matched(.none))
+                shutDown()
             }
         }
     }
@@ -219,7 +317,7 @@ final class CardCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, 
             guard active, request == id else { return }
             guard let data else { fail(); return }
             request = nil
-            emit(.photo(data))
+            emit(.photo(data, viewport: viewport, portrait: capturePortrait))
             shutDown()
         }
     }
@@ -244,6 +342,13 @@ struct CardCameraPreview: UIViewRepresentable {
             super.init(frame: .zero)
             if let preview = layer as? AVCaptureVideoPreviewLayer { camera.attach(to: preview) }
             addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapToFocus(_:))))
+            addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinch(_:))))
+        }
+
+        @objc private func pinch(_ gesture: UIPinchGestureRecognizer) {
+            guard gesture.state == .changed else { return }
+            camera.pinch(by: gesture.scale)
+            gesture.scale = 1
         }
 
         @objc private func tapToFocus(_ gesture: UITapGestureRecognizer) {

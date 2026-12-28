@@ -23,7 +23,7 @@ struct InstitutionIcon: View {
                     .fill(color.opacity(0.14))
                     .overlay {
                         Image(systemName: symbolName.isEmpty ? "building.columns.fill" : symbolName)
-                            .font(.system(size: size * 0.42, weight: .semibold))
+                            .appSymbol(.institution(size))
                             .foregroundStyle(color)
                     }
             }

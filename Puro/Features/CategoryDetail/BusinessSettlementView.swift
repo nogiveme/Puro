@@ -29,11 +29,11 @@ struct BusinessSettlementView: View {
             ScrollView {
                 VStack(spacing: 20) {
                     VStack(spacing: 8) {
-                        Text(item.businessTitle).appFont(24, weight: .bold)
-                        Text(item.name).appFont(15).foregroundStyle(Color.appSecondaryText)
+                        Text(item.businessTitle).appFont(.title)
+                        Text(item.name).appFont(.subheadline).foregroundStyle(Color.appSecondaryText)
                         HStack {
-                            Text(disposal ? "当前估值" : debt ? "待还" : "待收").appFont(14)
-                            AmountText(value: item.balance, size: 17, hidden: hidden)
+                            Text(disposal ? "当前估值" : debt ? "待还" : "待收").appFont(.subheadline)
+                            AmountText(value: item.balance, style: .row, hidden: hidden)
                         }
                     }
                     .foregroundStyle(Color.appPrimaryText)
@@ -52,10 +52,10 @@ struct BusinessSettlementView: View {
                     }
                     if !disposal {
                         Button("填入全部本金") { principal = original.balance }
-                            .appFont(15)
+                            .appFont(.subheadline)
                     }
                     summary
-                    if let error { Text(error).appFont(14).foregroundStyle(Color.appNegative) }
+                    if let error { Text(error).appFont(.subheadline).foregroundStyle(Color.appNegative) }
                 }
                 .padding(Theme.Spacing.screen)
             }
@@ -83,24 +83,24 @@ struct BusinessSettlementView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(disposal ? "无偿处置请填 0。处置后保留历史估值，关联自动记账将暂停。"
                 : debt ? "本金抵扣待还金额，利息另外计入支出。" : "本金抵扣待收金额，利息另外计入收入。")
-                .appFont(13)
+                .appFont(.footnote)
                 .foregroundStyle(Color.appSecondaryText)
             if let movement = try? movement() {
                 if !disposal {
                     HStack {
                         Text(debt ? "剩余待还" : "剩余待收")
                         Spacer()
-                        AmountText(value: item.balance + Double(movement.itemDelta) / 100, size: 16, hidden: hidden)
+                        AmountText(value: item.balance + Double(movement.itemDelta) / 100, style: .row, hidden: hidden)
                     }
                 }
                 HStack {
                     Text(debt ? "实际付款" : "实际收款")
                     Spacer()
-                    AmountText(value: abs(Double(movement.cashDelta) / 100), size: 16, hidden: hidden)
+                    AmountText(value: abs(Double(movement.cashDelta) / 100), style: .row, hidden: hidden)
                 }
             }
         }
-        .appFont(15)
+        .appFont(.subheadline)
         .foregroundStyle(Color.appPrimaryText)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -182,20 +182,20 @@ struct AssetMoveView: View {
                     if targetID != original.customCategoryID {
                         BusinessPanel(title: "移动后的分类合计") {
                             BusinessRow(title: title(original.customCategoryID)) {
-                                AmountText(value: total(original.customCategoryID) - item.balance, size: 16, hidden: hidden)
+                                AmountText(value: total(original.customCategoryID) - item.balance, style: .row, hidden: hidden)
                             }
                             Divider()
                             BusinessRow(title: title(targetID)) {
-                                AmountText(value: total(targetID) + item.balance, size: 16, hidden: hidden)
+                                AmountText(value: total(targetID) + item.balance, style: .row, hidden: hidden)
                             }
                         }
                         Text("保留原物品与估值记录，净资产保持不变。请重新核对与此物品相关的自动记账规则。")
-                            .appFont(13)
+                            .appFont(.footnote)
                             .foregroundStyle(Color.appSecondaryText)
                     } else {
-                        Text("请选择其他分类。可在首页新建资产类型。").appFont(14)
+                        Text("请选择其他分类。可在首页新建资产类型。").appFont(.subheadline)
                     }
-                    if let error { Text(error).appFont(13).foregroundStyle(Color.appNegative) }
+                    if let error { Text(error).appFont(.footnote).foregroundStyle(Color.appNegative) }
                 }
                 .padding(Theme.Spacing.screen)
             }

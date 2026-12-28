@@ -8,6 +8,7 @@ struct TrendAndReportView: View {
     @Environment(AppRouter.self) private var router
     @Environment(\.appAccent) private var accent
     @Environment(\.displayCurrency) private var money
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Query(sort: \DailySnapshot.day) private var snapshots: [DailySnapshot]
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
     @Query private var captured: [CaptureEntry]
@@ -91,7 +92,7 @@ struct TrendAndReportView: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .font(.system(size: 16, weight: .semibold))
+                        .appSymbol(.toolbar)
                         .foregroundStyle(Color.appSecondaryText)
                 }
             }
@@ -102,7 +103,7 @@ struct TrendAndReportView: View {
 
     private var hero: some View {
         VStack(spacing: 8) {
-            AmountText(value: latestNetWorth, size: 40, hidden: amountsHidden)
+            AmountText(value: latestNetWorth, style: .hero, hidden: amountsHidden)
             if points.count > 1 && !amountsHidden {
                 ChangeChip(
                     text: money.change(rangeChange, percent: rangeChangePercent),
@@ -125,7 +126,7 @@ struct TrendAndReportView: View {
                     }
                 } label: {
                     Text(item.title)
-                        .appFont(12, weight: .medium)
+                        .appFont(.footnote)
                         .foregroundStyle(range == item ? accent : Color.appSecondaryText)
                         .frame(maxWidth: .infinity)
                         .frame(minHeight: 28)
@@ -184,7 +185,7 @@ struct TrendAndReportView: View {
                         AxisValueLabel {
                             if let date = value.as(Date.self) {
                                 Text(MoneyFormat.monthLabel(date))
-                                    .appFont(10)
+                                    .appFont(.caption)
                                     .foregroundStyle(Color.appTertiaryText)
                             }
                         }
@@ -199,7 +200,7 @@ struct TrendAndReportView: View {
                 .frame(height: 230)
             } else {
                 Text("还没有足够的净值记录")
-                    .appFont(14)
+                    .appFont(.subheadline)
                     .foregroundStyle(Color.appSecondaryText)
                     .frame(maxWidth: .infinity)
                     .frame(height: 230)
@@ -213,7 +214,7 @@ struct TrendAndReportView: View {
             Text("·")
             Text(amountsHidden ? "\(money.currency.symbol)••••" : money.formatted(point.netWorth))
         }
-        .appNumber(11, weight: .medium)
+        .appNumber(.secondary)
         .foregroundStyle(Color.appPrimaryText)
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
@@ -228,16 +229,19 @@ struct TrendAndReportView: View {
             SectionCard {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("资产月报")
-                        .appFont(15, weight: .semibold)
+                        .appFont(.sectionTitle)
                         .foregroundStyle(Color.appPrimaryText)
 
-                    HStack(alignment: .top) {
+                    let columns = typeSize >= .xxLarge
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                        : AnyLayout(HStackLayout(alignment: .top))
+                    columns {
                         reportColumn(
                             title: "本月净资产变化",
                             value: money.formatted(monthInflow, signed: true),
                             tint: monthInflow >= 0 ? .appPositive : .appNegative
                         )
-                        Spacer()
+                        if typeSize < .xxLarge { Spacer() }
                         reportColumn(
                             title: summary.unknownCostCount == 0 ? "投资浮盈" : "已知成本持仓盈亏",
                             value: knownProfit,
@@ -249,13 +253,16 @@ struct TrendAndReportView: View {
                     }
                     if summary.unknownCostCount > 0 {
                         Text("有 \(summary.unknownCostCount) 项持仓成本待补，已计入资产，暂不计算盈亏。")
-                            .font(.caption)
+                            .appFont(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
             }
 
-            HStack(spacing: 10) {
+            let tiles = typeSize >= .xxLarge
+                ? AnyLayout(VStackLayout(spacing: 10))
+                : AnyLayout(HStackLayout(spacing: 10))
+            tiles {
                 statTile(
                     title: "累计净资产变化",
                     value: money.formatted(cumulativeGain, signed: true),
@@ -273,26 +280,24 @@ struct TrendAndReportView: View {
     private func reportColumn(title: String, value: String, tint: Color) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(title)
-                .appFont(11)
+                .appFont(.footnote)
                 .foregroundStyle(Color.appSecondaryText)
             Text(amountsHidden ? "••••••" : value)
-                .appNumber(17, weight: .semibold)
+                .appNumber(.row)
                 .foregroundStyle(tint)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private func statTile(title: String, value: String, tint: Color) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .appFont(11)
+                .appFont(.footnote)
                 .foregroundStyle(Color.appSecondaryText)
             Text(amountsHidden ? "••••" : value)
-                .appNumber(16, weight: .semibold)
+                .appNumber(.row)
                 .foregroundStyle(tint)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -49,7 +49,7 @@ struct RecurringRuleEditorView: View {
                     scheduleCard
                     if let errorMessage {
                         Text(errorMessage)
-                            .appFont(12)
+                            .appFont(.footnote)
                             .foregroundStyle(Color.appNegative)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -70,7 +70,7 @@ struct RecurringRuleEditorView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("保存") { save() }
-                        .fontWeight(.semibold)
+                        .appFont(.primaryButton)
                         .foregroundStyle(accent)
                 }
             }
@@ -92,7 +92,7 @@ struct RecurringRuleEditorView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("收支类型")
-                    .appFont(11)
+                    .appFont(.footnote)
                     .foregroundStyle(Color.appSecondaryText)
                 Picker("收支类型", selection: $isIncome) {
                     Text("收入").tag(true)
@@ -103,16 +103,16 @@ struct RecurringRuleEditorView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("金额")
-                    .appFont(11)
+                    .appFont(.footnote)
                     .foregroundStyle(Color.appSecondaryText)
                 HStack(spacing: 4) {
                     Text(money.inputPrefix)
-                        .appFont(15, weight: .medium)
+                        .appFont(.sectionTitle)
                         .foregroundStyle(Color.appSecondaryText)
                     TextField("0", text: $amountText)
                         .accessibilityLabel("金额，人民币")
                         .keyboardType(.decimalPad)
-                        .appNumber(17, weight: .semibold)
+                        .appNumber(.row)
                         .foregroundStyle(Color.appPrimaryText)
                 }
                 ConvertedAmountHint(cny: parsedAmount)
@@ -120,7 +120,7 @@ struct RecurringRuleEditorView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("分类")
-                    .appFont(11)
+                    .appFont(.footnote)
                     .foregroundStyle(Color.appSecondaryText)
                 Picker("分类", selection: $category) {
                     ForEach(AssetCategory.allCases.filter { !$0.isLiability && $0 != .receivable }) { item in
@@ -134,7 +134,7 @@ struct RecurringRuleEditorView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("关联账户")
-                    .appFont(11)
+                    .appFont(.footnote)
                     .foregroundStyle(Color.appSecondaryText)
                 Menu {
                     ForEach(activeAccounts) { account in
@@ -143,22 +143,22 @@ struct RecurringRuleEditorView: View {
                 } label: {
                     HStack {
                         Text(selectedAccount.map { displayName($0) } ?? "请选择关联账户")
-                            .appFont(15)
+                            .appFont(.subheadline)
                             .foregroundStyle(Color.appPrimaryText)
                         Spacer()
                         Image(systemName: "chevron.up.chevron.down")
-                            .font(.system(size: 11, weight: .semibold))
+                            .appSymbol(.disclosure)
                             .foregroundStyle(Color.appTertiaryText)
                     }
                 }
                 .disabled(activeAccounts.isEmpty)
                 if activeAccounts.isEmpty {
                     Text("此分类暂无可用账户，请先添加账户或更换分类。")
-                        .appFont(12)
+                        .appFont(.footnote)
                         .foregroundStyle(Color.appSecondaryText)
                 } else if let rule, rule.accountID != accountID || rule.needsAccountSelection {
                     Text("更换关联账户后从下一个周期执行，之前的到期项目需手动核对。")
-                        .appFont(12)
+                        .appFont(.footnote)
                         .foregroundStyle(Color.appSecondaryText)
                 }
             }
@@ -171,7 +171,7 @@ struct RecurringRuleEditorView: View {
         VStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("执行周期")
-                    .appFont(11)
+                    .appFont(.footnote)
                     .foregroundStyle(Color.appSecondaryText)
                 Picker("执行周期", selection: $frequency) {
                     ForEach(RecurringFrequency.allCases) { item in
@@ -187,11 +187,11 @@ struct RecurringRuleEditorView: View {
                 Stepper(value: $dayOfMonth, in: 1...28) {
                     HStack {
                         Text("每月执行日")
-                            .appFont(14)
+                            .appFont(.subheadline)
                             .foregroundStyle(Color.appPrimaryText)
                         Spacer()
                         Text("\(dayOfMonth) 日")
-                            .appNumber(14, weight: .semibold)
+                            .appNumber(.subtotal)
                             .foregroundStyle(Color.appSecondaryText)
                     }
                 }
@@ -199,7 +199,7 @@ struct RecurringRuleEditorView: View {
 
             HStack {
                 Text("启用规则")
-                    .appFont(14)
+                    .appFont(.subheadline)
                     .foregroundStyle(Color.appPrimaryText)
                 Spacer()
                 Toggle("启用规则", isOn: $isEnabled)
@@ -238,10 +238,10 @@ struct RecurringRuleEditorView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .appFont(11)
+                .appFont(.footnote)
                 .foregroundStyle(Color.appSecondaryText)
             TextField(placeholder, text: text)
-                .appFont(16)
+                .appFont(.body)
                 .foregroundStyle(Color.appPrimaryText)
                 .autocorrectionDisabled()
         }

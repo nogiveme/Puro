@@ -71,7 +71,7 @@ struct HomeOverviewView: View {
                 }
                 HStack {
                     CaptureButton()
-                    Text("截图记账").appFont(14).foregroundStyle(Color.appSecondaryText)
+                    Text("截图记账").appFont(.subheadline).foregroundStyle(Color.appSecondaryText)
                 }
             }
         }
@@ -80,12 +80,12 @@ struct HomeOverviewView: View {
     private var title: some View {
         HStack(spacing: 4) {
             Text("净资产")
-                .appFont(28, weight: .bold)
+                .appFont(.largeTitle)
                 .foregroundStyle(Color.appPrimaryText)
                 .lineLimit(1)
             Button { amountsHidden.toggle() } label: {
                 Image(systemName: amountsHidden ? "eye.slash" : "eye")
-                    .font(.system(size: 18, weight: .medium))
+                    .appSymbol(.toolbar)
                     .foregroundStyle(Color.appTertiaryText)
                     .frame(width: 38, height: 44)
                     .contentShape(Rectangle())
@@ -99,7 +99,7 @@ struct HomeOverviewView: View {
         HStack(spacing: 0) {
             Button { router.push(.settings) } label: {
                 Image(systemName: "gearshape")
-                    .font(.system(size: 23, weight: .regular))
+                    .appSymbol(.action)
                     .foregroundStyle(Color.appPrimaryText)
                     .frame(width: 34, height: 34)
                     .background(Color.appCard, in: Circle())
@@ -109,7 +109,7 @@ struct HomeOverviewView: View {
             .accessibilityLabel("设置")
             Button { categoryEditor = CategoryEditRequest() } label: {
                 Image(systemName: "plus")
-                    .font(.system(size: 21, weight: .semibold))
+                    .appSymbol(.action)
                     .foregroundStyle(onAccent)
                     .frame(width: 34, height: 34)
                     .background(accent, in: Circle())
@@ -128,7 +128,7 @@ struct HomeOverviewView: View {
             Button {
                 router.push(.trend)
             } label: {
-                AmountText(value: summary.netWorth, size: 44, hidden: amountsHidden)
+                AmountText(value: summary.netWorth, style: .hero, hidden: amountsHidden)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -143,7 +143,7 @@ struct HomeOverviewView: View {
             if currency != .cny && exchangeRates.refreshFailed {
                 Text(exchangeRates.rate(for: currency).map { "汇率更新失败，沿用 \($0.date) 的汇率" }
                     ?? "未获取到 \(currency.rawValue) 汇率，暂以人民币显示")
-                    .font(.caption)
+                    .appFont(.caption)
                     .foregroundStyle(Color.appSecondaryText)
             }
         }

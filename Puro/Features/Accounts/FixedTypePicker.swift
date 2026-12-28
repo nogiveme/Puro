@@ -49,7 +49,7 @@ struct FixedTypePicker: View {
                                 .accessibilityLabel("清除搜索")
                         }
                     }
-                    .appFont(15)
+                    .appFont(.subheadline)
                     .foregroundStyle(Color.appSecondaryText)
                     .padding(.horizontal, 14)
                     .frame(minHeight: 44)
@@ -94,8 +94,8 @@ struct FixedTypePicker: View {
             ForEach(options.filter { filter.isEmpty || $0.name.localizedCaseInsensitiveContains(filter) }) { option in
                 Button { choose(option) } label: {
                     VStack(spacing: 9) {
-                        Image(systemName: option.symbol).font(.system(size: 25))
-                        Text(option.name).appFont(14, weight: .medium)
+                        Image(systemName: option.symbol).appSymbol(.feature)
+                        Text(option.name).appFont(.sectionTitle)
                     }
                     .padding(5)
                     .frame(maxWidth: .infinity, minHeight: 86)
@@ -137,7 +137,7 @@ private struct FixedTypeEditor: View {
                         ForEach(icons, id: \.self) { item in
                             Button { icon = item } label: {
                                 Image(systemName: item)
-                                    .font(.system(size: 23))
+                                    .appSymbol(.action)
                                     .frame(maxWidth: .infinity, minHeight: 54)
                                     .foregroundStyle(icon == item ? onAccent : Color.appPrimaryText)
                                     .background(icon == item ? accent : Color.appCard, in: RoundedRectangle(cornerRadius: 14))
@@ -148,10 +148,10 @@ private struct FixedTypeEditor: View {
                     }
                     BusinessPanel(title: "类型预览") {
                         BusinessRow(title: name.isEmpty ? "新类型" : name, symbol: icon) {
-                            AmountText(value: 0, size: 16)
+                            AmountText(value: 0, style: .row)
                         }
                     }
-                    Text("只在固定资产内可见。").appFont(13).foregroundStyle(Color.appSecondaryText)
+                    Text("只在固定资产内可见。").appFont(.footnote).foregroundStyle(Color.appSecondaryText)
                     if let error { Text(error).foregroundStyle(Color.appNegative) }
                 }
                 .padding(Theme.Spacing.screen)

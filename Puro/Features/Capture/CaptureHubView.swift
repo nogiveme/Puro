@@ -13,14 +13,14 @@ struct CaptureButton: View {
         let count = draftCount + unresolved.filter(\.pending).count
         Button { router.push(.capture) } label: {
             Image(systemName: "text.viewfinder")
-                .font(.system(size: 22, weight: .medium))
+                .appSymbol(.action)
                 .foregroundStyle(Color.appPrimaryText)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
                 .overlay(alignment: .topTrailing) {
                     if count > 0 {
                         Text(count > 99 ? "99+" : String(count))
-                            .font(.caption2.bold())
+                            .appFont(.badge)
                             .foregroundStyle(Color.appCard)
                             .padding(.horizontal, 4)
                             .frame(minWidth: 17, minHeight: 17)
@@ -153,14 +153,14 @@ struct CaptureHubView: View {
         Section {
             PhotosPicker(selection: $photos, maxSelectionCount: 12, selectionBehavior: .ordered, matching: .images) {
                 Label("选取付款或持仓截图", systemImage: "photo.on.rectangle.angled")
-                    .font(.headline)
+                    .appFont(.listTitle)
                     .frame(minHeight: 36)
             }
             .disabled(!progress.isEmpty)
             if !progress.isEmpty {
                 HStack {
                     ProgressView()
-                    Text(progress).font(.subheadline)
+                    Text(progress).appFont(.subheadline)
                     Spacer()
                     Button("停止") { importTask?.cancel() }
                 }
@@ -210,7 +210,7 @@ struct CaptureHubView: View {
                 HStack {
                     Label("记账记录", systemImage: "list.bullet.rectangle")
                     Spacer()
-                    if pending > 0 { Text("\(pending) 笔待匹配").font(.caption).foregroundStyle(.secondary) }
+                    if pending > 0 { Text("\(pending) 笔待匹配").appFont(.caption).foregroundStyle(.secondary) }
                 }
             }
             NavigationLink {
@@ -300,10 +300,10 @@ private struct CaptureDraftRow: View {
                 Image(systemName: "receipt")
                 Text(payment.merchant.isEmpty ? payment.purpose.label : payment.merchant)
                     .lineLimit(1)
-                Text(CaptureMoney.format(payment.amountCents)).monospacedDigit()
+                Text(CaptureMoney.format(payment.amountCents)).appNumber(.row)
             }
             Spacer()
-            Text(draft.createdAt, format: .dateTime.hour().minute()).font(.caption).foregroundStyle(.secondary)
+            Text(draft.createdAt, format: .dateTime.hour().minute()).appFont(.caption).foregroundStyle(.secondary)
         }
         .frame(minHeight: 36)
         .contentShape(Rectangle())

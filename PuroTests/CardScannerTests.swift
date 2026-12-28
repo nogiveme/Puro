@@ -4,6 +4,28 @@ import XCTest
 @testable import Puro
 
 final class CardScannerTests: XCTestCase {
+    func testWalletSwipesMoveOneSectionAndStopAtEdges() {
+        let left = CGSize(width: -180, height: 12)
+        let right = CGSize(width: 180, height: 12)
+        XCTAssertEqual(WalletSection.debit.afterSwipe(left, predicted: left), .virtual)
+        XCTAssertEqual(WalletSection.virtual.afterSwipe(left, predicted: left), .credit)
+        XCTAssertEqual(WalletSection.credit.afterSwipe(left, predicted: left), .credit)
+        XCTAssertEqual(WalletSection.credit.afterSwipe(right, predicted: right), .virtual)
+        XCTAssertEqual(WalletSection.virtual.afterSwipe(right, predicted: right), .debit)
+        XCTAssertEqual(WalletSection.debit.afterSwipe(right, predicted: right), .debit)
+    }
+
+    func testWalletSwipeIgnoresScrollAndSmallDragsButAcceptsFlicks() {
+        let flick = CGSize(width: -120, height: 0)
+        for drag in [CGSize(width: -16, height: 0), CGSize(width: -60, height: 90),
+                     CGSize(width: -80, height: 70)] {
+            XCTAssertEqual(WalletSection.debit.afterSwipe(drag, predicted: flick), .debit)
+        }
+        let short = CGSize(width: -32, height: 2)
+        XCTAssertEqual(WalletSection.debit.afterSwipe(short, predicted: short), .debit)
+        XCTAssertEqual(WalletSection.debit.afterSwipe(short, predicted: flick), .virtual)
+    }
+
     private let size = CGSize(width: 390, height: 520)
 
     private func card(portrait: Bool = false, scale: CGFloat = 0.90) -> CGRect {
@@ -11,76 +33,147 @@ final class CardScannerTests: XCTestCase {
         return guide.insetBy(dx: guide.width * (1 - scale) / 2, dy: guide.height * (1 - scale) / 2)
     }
 
-    private func measure(
-        _ gate: inout CardCaptureGate, _ time: Double, rect: CGRect? = nil, stable: Bool = true,
-        manual: Bool = false, issue: ScanGuidance? = nil
-    ) -> CardCaptureProgress? {
-        gate.sample(outlines: [CardOutline(rect: rect ?? card())], viewport: size, at: time,
-                    focusStable: stable, manual: manual) { issue }
+    private func match(_ name: String, score: Float = 0.82) -> CardArtMatch {
+        let choice = CardArtChoice(artworkID: name, productID: name, issuer: "银行", name: "卡",
+                                   organization: "", tier: "", isCredit: false, isPortrait: false)
+        return CardArtMatch(kindConflict: false, choices: [choice], similarity: score)
     }
 
-    func testOneShutterPerStableHoldInBothOrientations() {
-        for portrait in [true, false] {
+    func testLiveRecognitionWithAndWithoutCorners() {
+        for outline in [CardOutline(rect: card()), CardOutline(rect: card(portrait: true)), nil] {
             var gate = CardCaptureGate()
-            let rect = card(portrait: portrait)
-            for i in 0..<5 {
-                let sample = measure(&gate, Double(i) * 0.1, rect: rect)
-                XCTAssertEqual(sample?.guidance, .hold)
-                XCTAssertEqual(sample?.portrait, portrait)
+            let first = gate.sample(match("a"), at: 0, card: outline, detected: outline != nil, viewport: size)
+            XCTAssertEqual(first, .scanning(CardCaptureProgress(guidance: .hold, fraction: 0.5,
+                                                              portrait: outline?.portrait ?? false)))
+            let moved = outline.map { _ in CardOutline(rect: card().offsetBy(dx: 30, dy: 5)) }
+            XCTAssertEqual(gate.sample(match("a"), at: 0.3, card: moved, detected: false, viewport: size), .review)
+        }
+    }
+
+    func testWeakAndChangingMatchesDoNotOpenReview() {
+        var gate = CardCaptureGate()
+        for (i, result) in [match("a"), match("b"), .none, match("b"), match("a", score: 0.72),
+                            match("a", score: 0.49), match("a")].enumerated() {
+            let state = gate.sample(result, at: Double(i) * 0.3, card: nil, detected: false, viewport: size)
+            guard case .scanning = state else { return XCTFail("Unexpected transition") }
+        }
+        XCTAssertNotEqual(gate.sample(match("a"), at: 4, card: nil, detected: false, viewport: size), .review)
+        XCTAssertEqual(gate.sample(match("a"), at: 4.3, card: nil, detected: false, viewport: size), .review)
+    }
+
+    func testPersistentWeakMatchEndsWithoutRecapture() {
+        var gate = CardCaptureGate()
+        let partial = CardOutline(rect: card())
+        for i in 0..<4 {
+            let result = gate.sample(match("a", score: 0.49), at: 0.3 * Double(i),
+                                     card: partial, detected: false, viewport: size)
+            if i < 3 {
+                guard case .scanning = result else { return XCTFail("Premature transition") }
+            } else {
+                XCTAssertEqual(result, .unmatched)
             }
-            XCTAssertEqual(measure(&gate, 0.51, rect: rect)?.guidance, .capturing)
-            XCTAssertNil(measure(&gate, 0.62, rect: rect))
-            XCTAssertNil(measure(&gate, 2, rect: rect, manual: true))
         }
     }
 
-    func testFocusMotionGeometryAndFrameGapRestartHold() {
+    func testEmptyBackgroundKeepsScanningButStableUnmatchedCardStops() {
         var gate = CardCaptureGate()
-        XCTAssertEqual(measure(&gate, 0, rect: card(scale: 0.50))?.guidance, .closer)
-        XCTAssertEqual(measure(&gate, 0, rect: card(scale: 0.70))?.guidance, .hold)
-        XCTAssertEqual(measure(&gate, 0, rect: card(scale: 0.99))?.guidance, .farther)
-        XCTAssertEqual(measure(&gate, 0, rect: card().offsetBy(dx: 30, dy: 0))?.guidance, .center)
-        XCTAssertEqual(measure(&gate, 0, rect: CGRect(x: 10, y: 10, width: 200, height: 200))?.guidance, .angle)
-        let outline = CardOutline(rect: card())
-        let multiple = gate.sample(outlines: [outline, outline], viewport: size, at: 0, focusStable: true) { nil }
-        XCTAssertEqual(multiple?.guidance, .multiple)
-        _ = measure(&gate, 0.10)
-        _ = measure(&gate, 0.21)
-        XCTAssertEqual(measure(&gate, 0.31, stable: false)?.guidance, .focusing)
-        XCTAssertEqual(measure(&gate, 0.41)?.fraction, 0)
-        _ = measure(&gate, 0.51)
-        XCTAssertEqual(measure(&gate, 0.61, rect: card().offsetBy(dx: 7, dy: 0))?.fraction, 0)
-        XCTAssertEqual(measure(&gate, 1.01)?.fraction, 0)
-        XCTAssertEqual(measure(&gate, 1.1, manual: true, issue: .glare)?.guidance, .glare)
-        XCTAssertFalse(gate.fired)
-        XCTAssertEqual(measure(&gate, 1.2, manual: true)?.guidance, .capturing)
+        for i in 0..<10 {
+            let state = gate.sample(.none, at: Double(i) * 0.3, card: nil, detected: false, viewport: size)
+            XCTAssertEqual(state, .scanning(CardCaptureProgress(guidance: .align)))
+        }
+        for (i, dx) in [0, 25, 27, 30, 29].enumerated() {
+            let outline = CardOutline(rect: card().offsetBy(dx: CGFloat(dx), dy: 0))
+            let state = gate.sample(.none, at: 3 + Double(i) * 0.3, card: outline, detected: true, viewport: size)
+            if i == 4 { XCTAssertEqual(state, .unmatched) }
+            else { XCTAssertNotEqual(state, .unmatched) }
+        }
     }
 
-    func testNearFocusUsesFormatAndHardwareLimitsAndDoesNotChaseBlur() {
-        func zoom(_ mm: Int, _ limit: CGFloat = 8, landscape: Bool = false) -> CGFloat {
-            CardFraming.zoom(minimumFocusMM: mm, horizontalFOV: 70,
-                             sensor: CGSize(width: 4032, height: 3024),
-                             viewport: landscape ? CGSize(width: 520, height: 390) : size,
-                             rotated: !landscape, maximumZoom: limit)
-        }
-        XCTAssertEqual(zoom(-1), 1)
-        XCTAssertEqual(zoom(40), 1)
-        XCTAssertGreaterThan(zoom(150), zoom(100))
-        XCTAssertEqual(zoom(150), zoom(150, landscape: true), accuracy: 0.01)
-        XCTAssertEqual(zoom(200, 1.5), 1.5)
-        XCTAssertEqual(zoom(500), 3)
+    func testUnlocatedWeakMatchDoesNotScanIndefinitely() {
         var gate = CardCaptureGate()
-        XCTAssertEqual(measure(&gate, 0, rect: card(scale: 0.5), manual: true, issue: .blur)?.guidance, .blur)
-        XCTAssertFalse(gate.fired)
-        XCTAssertEqual(measure(&gate, 0.1, rect: card(scale: 0.7), manual: true)?.guidance, .capturing)
+        for i in 0..<4 {
+            let result = gate.sample(match("a", score: 0.49), at: Double(i) * 0.3,
+                                     card: nil, detected: false, viewport: size)
+            if i == 3 { XCTAssertEqual(result, .unmatched) }
+            else if case .scanning = result { continue }
+            else { XCTFail("Premature transition") }
+        }
     }
 
-    func testMinimumSampleCountAndAspectFillMapping() {
+    func testReviewIncludesMinimumSimilarity() {
+        XCTAssertFalse(CardCaptureGate.canReview(.none))
+        XCTAssertFalse(CardCaptureGate.canReview(match("a", score: 0.49)))
+        XCTAssertTrue(CardCaptureGate.canReview(match("a", score: 0.50)))
+    }
+
+    func testThreeConsistentFramesCanConfirmWithoutDetectedEdges() {
         var gate = CardCaptureGate()
-        for time in [0.0, 0.18, 0.36, 0.54] {
-            XCTAssertEqual(measure(&gate, time)?.guidance, .hold)
+        for (i, score) in [Float(0.50), 0.54, 0.51].enumerated() {
+            let decision = gate.sample(match("a", score: score), at: Double(i) * 0.3,
+                                       card: nil, detected: false, viewport: size)
+            if i < 2 {
+                guard case .scanning = decision else { return XCTFail("Premature transition") }
+            } else {
+                XCTAssertEqual(decision, .review)
+            }
         }
-        XCTAssertEqual(measure(&gate, 0.64)?.guidance, .capturing)
+    }
+
+    func testPartialCardCanExceedGuideAndTrackerExpires() throws {
+        var locator = CardLocator()
+        let card = CardOutline(rect: card(scale: 1.04).offsetBy(dx: 40, dy: 0))
+        let found = try locator.locate([card], image: size, viewport: size, at: 0) { nil }
+        XCTAssertTrue(found.detected)
+        let held = try locator.locate([], image: size, viewport: size, at: 0.3) { nil }
+        XCTAssertEqual(held.outline, card)
+        XCTAssertFalse(held.detected)
+        let lost = try locator.locate([], image: size, viewport: size, at: 0.6) { nil }
+        XCTAssertNil(lost.outline)
+        XCTAssertThrowsError(try locator.locate([card, card], image: size, viewport: size, at: 1) { nil }) {
+            XCTAssertEqual($0 as? ScanGuidance, .multiple)
+        }
+    }
+
+    func testMissingCornerAndMissingSideFromLuminance() throws {
+        let width = 220, height = 180
+        var pixels = [UInt8](repeating: 35, count: width * height)
+        XCTAssertNil(CardEdges.estimate(pixels, width: width, height: height))
+        for y in 40..<140 {
+            for x in 30..<190 where x > 60 || y < 115 {
+                pixels[y * width + x] = 180
+            }
+        }
+        let masked = try XCTUnwrap(CardEdges.estimate(pixels, width: width, height: height))
+        XCTAssertEqual(masked.minX, 30, accuracy: 3)
+        XCTAssertEqual(masked.maxY, 140, accuracy: 3)
+        for y in 40..<140 {
+            for x in 0..<70 { pixels[y * width + x] = 180 }
+        }
+        let inferred = try XCTUnwrap(CardEdges.estimate(pixels, width: width, height: height))
+        XCTAssertEqual(inferred.minX, 30, accuracy: 10)
+        XCTAssertEqual(inferred.maxX, 190, accuracy: 3)
+    }
+
+    func testWideViewAndZoomLimits() {
+        XCTAssertEqual(CardFraming.zoom(1, minimum: 1, maximum: 12, wide: 1), 1)
+        XCTAssertEqual(CardFraming.zoom(2, minimum: 1, maximum: 12, wide: 2), 2)
+        XCTAssertEqual(CardFraming.zoom(6, minimum: 1, maximum: 4, wide: 2), 4)
+        XCTAssertEqual(CardFraming.zoom(0.2, minimum: 1, maximum: 4, wide: 2), 1)
+        let large = CardOutline(rect: card(scale: 1.25))
+        XCTAssertNil(CardFraming.zoomOut(for: large, viewport: size, current: 1, minimum: 1))
+        XCTAssertLessThan(CardFraming.zoomOut(for: large, viewport: size, current: 2, minimum: 1) ?? 2, 2)
+        XCTAssertNil(CardFraming.zoomOut(for: CardOutline(rect: card()), viewport: size, current: 2, minimum: 1))
+    }
+
+    func testGuideCropInvertsAspectFill() {
+        let source = CGSize(width: 800, height: 600)
+        let preview = CGSize(width: 300, height: 600)
+        for portrait in [true, false] {
+            let rect = CardFraming.guide(image: source, viewport: preview, portrait: portrait)
+            let mapped = CardOutline(rect: rect).aspectFill(from: source, into: preview)
+            let guide = CardOutline(rect: CardOutline.guide(in: preview, portrait: portrait))
+            XCTAssertEqual(mapped.displacement(from: guide), 0, accuracy: 0.01)
+        }
         let raw = CardOutline(rect: CGRect(x: 150, y: 100, width: 500, height: 400))
         XCTAssertTrue(raw.contains(CardOutline(rect: CGRect(x: 170, y: 150, width: 50, height: 35))))
         XCTAssertFalse(raw.contains(CardOutline(rect: CGRect(x: 300, y: 220, width: 460, height: 310))))

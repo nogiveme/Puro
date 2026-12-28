@@ -6,18 +6,32 @@ import SwiftUI
 struct AmountText: View {
     @Environment(\.displayCurrency) private var money
     let value: Double
-    var size: CGFloat = 44
-    var weight: Font.Weight = .bold
+    let style: AmountStyle
     var hidden: Bool = false
     var signed: Bool = false
 
     var body: some View {
-        Text(hidden ? "\(money.currency.symbol)••••••" : money.formatted(value, signed: signed))
-            .appNumber(size, weight: weight)
+        let text = hidden ? "\(money.currency.symbol)••••••" : money.formatted(value, signed: signed)
+        AmountLabel(text: text, style: style)
             .foregroundStyle(Color.appPrimaryText)
-            .lineLimit(1)
-            .minimumScaleFactor(size >= 40 ? 0.4 : 0.6)
             .privacySensitive()
+    }
+}
+
+/// 先按原字号展示，长金额逐级回退，最终允许换行，避免省略金额尾数。
+struct AmountLabel: View {
+    let text: String
+    let style: AmountStyle
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(text).appNumber(style).fixedSize()
+            if style == .hero {
+                Text(text).appFont(.title).monospacedDigit().fixedSize()
+            }
+            Text(text).appNumber(style == .hero ? .row : style)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
@@ -26,13 +40,12 @@ struct AmountText: View {
 struct ChangeChip: View {
     let text: String
     let tint: Color
-    var size: CGFloat = 12
 
     var body: some View {
         Text(text)
-            .appNumber(size, weight: .semibold)
+            .appNumber(.change)
             .lineLimit(1)
-            .minimumScaleFactor(0.7)
+            .minimumScaleFactor(0.85)
             .foregroundStyle(tint)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
@@ -97,7 +110,7 @@ struct CategoryCard: View {
                 .frame(width: 4, height: 22)
             ValueRow(
                 label: Text(customTitle ?? category.title)
-                    .appFont(16, weight: .semibold)
+                    .appFont(.listTitle)
                     .foregroundStyle(Color.appPrimaryText),
                 value: balance
             )
@@ -112,10 +125,10 @@ struct CategoryCard: View {
         HStack(spacing: 4) {
             if category.isLiability {
                 Image(systemName: "minus.circle")
-                    .font(.system(size: 13, weight: .semibold))
+                    .appSymbol(.disclosure)
                     .foregroundStyle(Color.appSecondaryText)
             }
-            AmountText(value: amount, size: 17, weight: .semibold, hidden: hidden)
+            AmountText(value: amount, style: .row, hidden: hidden)
         }
     }
 }
@@ -140,12 +153,12 @@ struct SettingsRow<Trailing: View>: View {
                 .frame(width: 32, height: 32)
                 .overlay(
                     Image(systemName: symbol)
-                        .font(.system(size: 17, weight: .regular))
+                        .appSymbol(.toolbar)
                         .foregroundStyle(Color.appPrimaryText)
                 )
 
             ValueRow(label: Text(title), value: trailing)
-                .font(.body)
+                .appFont(.body)
                 .foregroundStyle(Color.appPrimaryText)
         }
         .padding(.vertical, 11)
@@ -159,10 +172,10 @@ struct SettingsDisclosure: View {
     var body: some View {
         HStack(spacing: 4) {
             if let value {
-                Text(value).foregroundStyle(Color.appSecondaryText)
+                Text(value).appFont(.subheadline).foregroundStyle(Color.appSecondaryText)
             }
             Image(systemName: "chevron.right")
-                .font(.system(size: 13, weight: .semibold))
+                .appSymbol(.disclosure)
                 .foregroundStyle(Color.appTertiaryText)
         }
     }
@@ -205,9 +218,9 @@ struct NavigationBackButton: View {
         } label: {
             HStack(spacing: 3) {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 15, weight: .semibold))
+                    .appSymbol(.small)
                 Text(label)
-                    .appFont(16)
+                    .appFont(.body)
             }
             .foregroundStyle(Color.appPrimaryText)
         }
@@ -237,7 +250,7 @@ struct SegmentedTabs<Item: Hashable>: View {
                     }
                 } label: {
                     Text(titleProvider(item))
-                        .appFont(13, weight: .medium)
+                        .appFont(.sectionTitle)
                         .foregroundStyle(
                             selection == item ? Color.appPrimaryText : Color.appSecondaryText
                         )

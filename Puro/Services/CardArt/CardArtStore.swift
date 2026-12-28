@@ -1,19 +1,42 @@
 import Foundation
 import CoreGraphics
 import CoreML
+import OSLog
 
 struct CardFeatureModel {
     private let model: MLModel
 
-    init(bundle: Bundle = .main) throws {
+    init(bundle: Bundle = .main, units: MLComputeUnits = .all) throws {
         guard let url = bundle.url(forResource: "CardEncoder", withExtension: "mlmodelc")
         else { throw CardArtFailure.model }
         let configuration = MLModelConfiguration()
-        configuration.computeUnits = .all
+        configuration.computeUnits = units
         model = try MLModel(contentsOf: url, configuration: configuration)
         let metadata = model.modelDescription.metadata[.creatorDefinedKey] as? [String: String]
         guard metadata?["encoder"] == CardIndex.checkpoint,
               metadata?["preprocess"] == CardIndex.preprocessing else { throw CardArtFailure.incompatible }
+    }
+
+    func probeSimilarity() throws -> Float {
+        let input = (0..<(CardPixels.edge * CardPixels.edge * 3)).map { UInt8(truncatingIfNeeded: $0) }
+        guard let cosine = CardModelProbe.similarity(try encode(input)) else { throw CardArtFailure.model }
+        return cosine
+    }
+
+    // Select a verified execution path once at load time, before accepting camera frames.
+    static func verified() throws -> Self {
+        let log = Logger(subsystem: "com.hanwei.puro", category: "CardEncoder")
+        for units in [MLComputeUnits.all, .cpuOnly] {
+            try Task.checkCancellation()
+            guard let candidate = try? Self(units: units),
+                  let cosine = try? candidate.probeSimilarity() else {
+                log.error("Encoder probe failed for compute units \(units.rawValue)")
+                continue
+            }
+            log.info("Encoder probe units \(units.rawValue), cosine \(cosine)")
+            if cosine >= CardModelProbe.minimumCosine { return candidate }
+        }
+        throw CardArtFailure.model
     }
 
     func encode(_ pixels: [UInt8]) throws -> [Float] {
@@ -75,10 +98,7 @@ actor CardArtStore {
         let index = try await library().recognitionIndex()
         guard revision == token else { throw CancellationError() }
         try Task.checkCancellation()
-        if model == nil {
-            do { model = try CardFeatureModel() }
-            catch { throw CardArtFailure.model }
-        }
+        if model == nil { model = try CardFeatureModel.verified() }
         return index
     }
 

@@ -4,6 +4,11 @@ import SwiftData
 /// 抽屉自行管理开合状态，避免松手时让首页重新汇总账本。
 struct AllocationDrawer: ViewModifier {
     @State private var isExpanded: Bool
+    @ScaledMetric(relativeTo: .subheadline) private var labelHeight: CGFloat = 20
+    private var handleHeight: CGFloat {
+        AllocationDrawerLayout.handleHeight + max(0, labelHeight - 20)
+    }
+
     private let segments: [CategoryShare]
     @Environment(AppRouter.self) private var router
 
@@ -15,7 +20,7 @@ struct AllocationDrawer: ViewModifier {
     func body(content: Content) -> some View {
         content
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                Color.clear.frame(height: AllocationDrawerLayout.handleHeight)
+                Color.clear.frame(height: handleHeight)
             }
             .accessibilityHidden(isExpanded)
             .overlay { drawer }
@@ -25,7 +30,7 @@ struct AllocationDrawer: ViewModifier {
         GeometryReader { proxy in
             AllocationSlide(
                 isExpanded: $isExpanded,
-                layout: AllocationDrawerLayout(availableHeight: proxy.size.height),
+                layout: AllocationDrawerLayout(availableHeight: proxy.size.height, handleHeight: handleHeight),
                 handle: handle,
                 chart: AllocationView(
                     embedded: true,
@@ -46,7 +51,7 @@ struct AllocationDrawer: ViewModifier {
         VStack(spacing: 9) {
             Capsule().fill(Color.appTertiaryText.opacity(0.6)).frame(width: 36, height: 4)
             Text("资产分配")
-                .appFont(14, weight: .medium)
+                .appFont(.sectionTitle)
                 .foregroundStyle(Color.appSecondaryText)
             if !segments.isEmpty {
                 GeometryReader { proxy in
@@ -66,7 +71,7 @@ struct AllocationDrawer: ViewModifier {
         }
         .padding(.horizontal, Theme.Spacing.screen)
         .frame(maxWidth: .infinity)
-        .frame(height: AllocationDrawerLayout.handleHeight)
+        .frame(height: handleHeight)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
     }
@@ -80,23 +85,53 @@ private struct AllocationSlide<Handle: View>: View {
     let chart: AllocationView
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @GestureState private var dragProgress: CGFloat? = nil
+    @GestureState private var touching = false
+    @State private var tracking: AllocationDrawerLayout.Drag?
+    @State private var snap: AllocationDrawerLayout.Snap?
 
     var body: some View {
-        let progress = dragProgress ?? (isExpanded ? 1 : 0)
-        ZStack(alignment: .bottom) {
+        TimelineView(.animation(paused: snap == nil)) { context in
+            let now = context.date.timeIntervalSinceReferenceDate
+            let position = tracking?.position ?? snap?.position(at: now) ?? layout.target(expanded: isExpanded)
+            panel(at: position)
+                .onChange(of: snap?.finished(at: now)) { _, finished in
+                    if finished == true { snap = nil }
+                }
+        }
+        .onChange(of: touching) { _, active in
+            // 系统取消手势时不会调用 onEnded。
+            if !active, let tracking {
+                settle(expanded: isExpanded, from: tracking.position)
+            }
+        }
+        .onChange(of: layout.travel) { _, _ in
+            tracking = nil
+            snap = nil
+        }
+        .onChange(of: isExpanded) { old, expanded in
+            // 从图表进入详情时，父视图也会请求收起。
+            if snap?.to != layout.target(expanded: expanded), !reduceMotion {
+                let current = snap?.position(at: Date.timeIntervalSinceReferenceDate)
+                settle(expanded: expanded, from: current ?? layout.target(expanded: old))
+            }
+        }
+    }
+
+    private func panel(at position: CGFloat) -> some View {
+        let progress = layout.progress(at: position)
+        return ZStack(alignment: .bottom) {
             Color.black.opacity(0.24 * Double(progress))
                 .ignoresSafeArea(.container, edges: .top)
                 .allowsHitTesting(isExpanded)
-                .onTapGesture { isExpanded = false }
+                .onTapGesture { settle(expanded: false, from: position) }
                 .accessibilityHidden(true)
 
             VStack(spacing: 0) {
                 handle
-                    .gesture(drag)
+                    .gesture(drag(from: position))
                     .accessibilityAddTraits(.isButton)
                     .accessibilityLabel(isExpanded ? "收起资产分配" : "展开资产分配")
-                    .accessibilityAction { isExpanded.toggle() }
+                    .accessibilityAction { settle(expanded: !isExpanded, from: position) }
 
                 chart
                     .accessibilityHidden(!isExpanded)
@@ -106,9 +141,10 @@ private struct AllocationSlide<Handle: View>: View {
             .background(
                 UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24)
                     .fill(Color.appCard)
+                    .padding(.bottom, -AllocationDrawerLayout.overscrollLimit)
                     .shadow(color: .black.opacity(0.08), radius: 14, y: -2)
             )
-            .offset(y: layout.offset(progress: progress))
+            .offset(y: layout.offset(position))
             .frame(maxHeight: .infinity, alignment: .bottom)
             .clipped()
             // 固定视口在安全区底部裁掉移出的图表，只延伸卡片底色到屏幕边缘。
@@ -117,23 +153,40 @@ private struct AllocationSlide<Handle: View>: View {
                     .background(Color.appCard, ignoresSafeAreaEdges: .bottom)
             }
         }
-        .animation(dragProgress == nil && !reduceMotion ? .snappy(duration: 0.28) : nil, value: progress)
-        .accessibilityAction(.escape) { isExpanded = false }
+        .accessibilityAction(.escape) { settle(expanded: false, from: position) }
     }
 
-    private var drag: some Gesture {
+    private func drag(from position: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .global)
-            .updating($dragProgress) { value, state, transaction in
-                transaction.disablesAnimations = true
-                state = layout.progress(expanded: isExpanded, translation: value.translation.height)
+            .updating($touching) { _, active, _ in active = true }
+            .onChanged { value in
+                var drag = tracking ?? AllocationDrawerLayout.Drag(origin: position)
+                drag.update(value.translation)
+                snap = nil
+                tracking = drag
             }
             .onEnded { value in
-                isExpanded = layout.shouldExpand(
+                guard var drag = tracking else { return }
+                drag.update(value.translation)
+                let expanded = drag.shouldExpand(
                     expanded: isExpanded,
-                    translation: value.translation,
-                    predictedY: value.predictedEndTranslation.height
+                    predictedY: value.predictedEndTranslation.height,
+                    travel: layout.travel
+                )
+                settle(
+                    expanded: expanded, from: drag.position,
+                    velocity: drag.isTap ? 0 : value.velocity.height
                 )
             }
+    }
+
+    private func settle(expanded: Bool, from position: CGFloat, velocity: CGFloat = 0) {
+        tracking = nil
+        if isExpanded != expanded { isExpanded = expanded }
+        snap = reduceMotion ? nil : AllocationDrawerLayout.Snap(
+            from: position, to: layout.target(expanded: expanded),
+            velocity: velocity, start: Date.timeIntervalSinceReferenceDate
+        )
     }
 }
 

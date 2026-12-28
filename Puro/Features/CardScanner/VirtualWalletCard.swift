@@ -40,14 +40,19 @@ struct VirtualWalletCard: View {
                 let factor = size.size.width / 350
                 HStack(spacing: 8 * factor) {
                     if kind == .cash {
-                        Image(systemName: "yensign.circle").font(.system(size: 26 * factor))
+                        Image(systemName: "yensign.circle").appSymbol(.cash(factor))
                     } else {
                         InstitutionIcon(name: kind.institution, symbolName: "wallet.pass", color: .white,
                                         size: 27 * factor)
                     }
-                    Text(kind.title).font(.system(size: 17 * factor, weight: .bold))
-                    Spacer()
-                    Text(kind.caption).font(.system(size: 10 * factor, weight: .bold)).tracking(0.8)
+                    ViewThatFits(in: .horizontal) {
+                        HStack {
+                            Text(kind.title).appFont(.listTitle)
+                            Spacer()
+                            Text(kind.caption).appFont(.badge).tracking(0.8)
+                        }
+                        Text(kind.title).appFont(.listTitle).lineLimit(1)
+                    }
                 }
                 .padding(.horizontal, 15 * factor)
                 .padding(.top, 13 * factor)

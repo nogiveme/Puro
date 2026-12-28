@@ -22,10 +22,10 @@ struct CustomKeypadView: View {
                             Text(key)
                         }
                     }
-                    .appFont(22, weight: .medium)
+                    .appFont(.title)
                     .foregroundStyle(Color.appPrimaryText)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 46)
+                    .frame(minHeight: 46)
                     .background(
                         Color.appElevated,
                         in: RoundedRectangle(cornerRadius: 12, style: .continuous)

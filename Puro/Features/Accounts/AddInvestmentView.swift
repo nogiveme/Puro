@@ -43,7 +43,7 @@ struct AddInvestmentView: View {
 
             if let errorMessage {
                 Text(errorMessage)
-                    .appFont(12)
+                    .appFont(.footnote)
                     .foregroundStyle(Color.appNegative)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -72,7 +72,7 @@ struct AddInvestmentView: View {
     private var header: some View {
         ZStack {
             Text("添加投资标的")
-                .appFont(17, weight: .semibold)
+                .appFont(.title)
                 .foregroundStyle(Color.appPrimaryText)
 
             HStack {
@@ -80,7 +80,7 @@ struct AddInvestmentView: View {
                 Button("取消") {
                     dismiss()
                 }
-                .appFont(16)
+                .appFont(.body)
                 .foregroundStyle(accent)
             }
         }
@@ -90,7 +90,7 @@ struct AddInvestmentView: View {
     private var accountRow: some View {
         HStack(spacing: 8) {
             Text("所属账户：")
-                .appFont(14)
+                .appFont(.subheadline)
                 .foregroundStyle(Color.appSecondaryText)
 
             Menu {
@@ -109,10 +109,10 @@ struct AddInvestmentView: View {
             } label: {
                 HStack(spacing: 4) {
                     Text(accountName.isEmpty ? "默认账户" : accountName)
-                        .appFont(14, weight: .medium)
+                        .appFont(.sectionTitle)
                         .foregroundStyle(Color.appPrimaryText)
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 10, weight: .semibold))
+                        .appSymbol(.disclosure)
                         .foregroundStyle(Color.appTertiaryText)
                 }
                 .padding(.horizontal, 10)
@@ -132,11 +132,11 @@ struct AddInvestmentView: View {
     private var searchField: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 14))
+                .appSymbol(.small)
                 .foregroundStyle(Color.appSecondaryText)
 
             TextField("搜索代码或名称", text: $query)
-                .appFont(16)
+                .appFont(.body)
                 .foregroundStyle(Color.appPrimaryText)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -172,10 +172,10 @@ struct AddInvestmentView: View {
         if trimmedQuery.count < 2 {
             VStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 22))
+                    .appSymbol(.action)
                     .foregroundStyle(Color.appTertiaryText)
                 Text("输入代码或名称开始搜索")
-                    .appFont(13)
+                    .appFont(.footnote)
                     .foregroundStyle(Color.appSecondaryText)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -184,7 +184,7 @@ struct AddInvestmentView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if searchModel.suggestions.isEmpty, searchModel.didSearch {
             Text("未找到匹配标的")
-                .appFont(14)
+                .appFont(.subheadline)
                 .foregroundStyle(Color.appSecondaryText)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -217,16 +217,16 @@ struct AddInvestmentView: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Text(suggestion.code)
-                        .appNumber(13, weight: .regular)
+                        .appNumber(.secondary)
                         .foregroundStyle(Color.appSecondaryText)
                     Text(suggestion.name)
-                        .appFont(15, weight: .semibold)
+                        .appFont(.listTitle)
                         .foregroundStyle(Color.appPrimaryText)
                         .lineLimit(1)
                 }
 
                 Text(suggestion.kind == .fund ? "基金" : "股票")
-                    .appFont(10, weight: .medium)
+                    .appFont(.caption)
                     .foregroundStyle(Color.appSecondaryText)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
@@ -236,16 +236,16 @@ struct AddInvestmentView: View {
             Spacer(minLength: 8)
 
             Text(priceText(for: suggestion))
-                .appNumber(14, weight: .medium)
+                .appNumber(.subtotal)
                 .foregroundStyle(Color.appPrimaryText)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.85)
 
             Button {
                 add(suggestion)
             } label: {
                 Image(systemName: "plus.circle.fill")
-                    .font(.system(size: 20))
+                    .appSymbol(.action)
                     .foregroundStyle(accent)
             }
             .buttonStyle(.plain)

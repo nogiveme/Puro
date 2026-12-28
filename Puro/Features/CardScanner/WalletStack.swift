@@ -118,7 +118,7 @@ struct WalletStack: View {
                 HStack(spacing: 8) {
                     InstitutionIcon(name: bank, symbolName: "creditcard", color: Color.appSecondaryText, size: 25)
                     Text(face.account.name.isEmpty ? bank : face.account.name)
-                        .appFont(15, weight: .semibold).lineLimit(1)
+                        .appFont(.sectionTitle).lineLimit(1)
                 }
                 .foregroundStyle(Color.appPrimaryText)
                 .padding(10)
@@ -165,14 +165,14 @@ struct WalletStack: View {
     }
 
     private var chevron: some View {
-        Image(systemName: "chevron.right").font(.system(size: 12)).foregroundStyle(Color.appSecondaryText)
+        Image(systemName: "chevron.right").appSymbol(.disclosure).foregroundStyle(Color.appSecondaryText)
     }
 
     private func labels(_ title: String, _ caption: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).appFont(16, weight: .semibold).foregroundStyle(Color.appPrimaryText)
+            Text(title).appFont(.listTitle).foregroundStyle(Color.appPrimaryText)
             if !caption.isEmpty && caption != title {
-                Text(caption).appFont(13).foregroundStyle(Color.appSecondaryText)
+                Text(caption).appFont(.footnote).foregroundStyle(Color.appSecondaryText)
             }
         }
     }
@@ -180,9 +180,9 @@ struct WalletStack: View {
     private func amount(_ account: AssetAccount) -> some View {
         VStack(alignment: .trailing, spacing: 2) {
             if account.category == .liability {
-                Text("待还").appFont(12).foregroundStyle(Color.appSecondaryText)
+                Text("待还").appFont(.footnote).foregroundStyle(Color.appSecondaryText)
             }
-            AmountText(value: account.balance, size: 18, weight: .semibold, hidden: hidden)
+            AmountText(value: account.balance, style: .row, hidden: hidden)
         }
     }
 }

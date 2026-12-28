@@ -19,22 +19,22 @@ struct PrivacyOverlayView: View {
                         .fill(accent.opacity(0.14))
                         .frame(width: 72, height: 72)
                     Image(systemName: "lock.shield.fill")
-                        .font(.system(size: 30, weight: .semibold))
+                        .appSymbol(.placeholder)
                         .foregroundStyle(accent)
                 }
 
                 Text("Puro 已锁定")
-                    .appFont(20, weight: .semibold)
+                    .appFont(.title)
                     .foregroundStyle(Color.appPrimaryText)
                     .padding(.top, 4)
 
                 Text("资产数据已隐藏")
-                    .appFont(13)
+                    .appFont(.footnote)
                     .foregroundStyle(Color.appSecondaryText)
 
                 if let error = manager.lastError {
                     Text(error)
-                        .appFont(12)
+                        .appFont(.footnote)
                         .foregroundStyle(Color.appNegative)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 32)
@@ -50,7 +50,7 @@ struct PrivacyOverlayView: View {
                         }
                         Text(manager.isAuthenticating ? "验证中…" : "解锁 Puro")
                     }
-                    .appFont(16, weight: .semibold)
+                    .appFont(.primaryButton)
                     .foregroundStyle(onAccent)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: 50)

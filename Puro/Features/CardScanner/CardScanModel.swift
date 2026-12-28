@@ -17,6 +17,13 @@ enum CardScanIssue {
     case wrongKind(CardKind)
     case unknown
 
+    var offersOtherActions: Bool {
+        switch self {
+        case .unknown, .photo, .wrongKind: false
+        default: true
+        }
+    }
+
     var title: String {
         switch self {
         case .permission: "未开启相机权限"
@@ -34,9 +41,9 @@ enum CardScanIssue {
         case .permission: "可在系统设置中允许 Puro 使用相机，或手动查找卡面。"
         case .unavailable: "请检查相机是否正被占用，也可以从相册选择单张卡片。"
         case .catalog(let message): message
-        case .photo: "请拍摄一张银行卡正面，露出四个角。"
+        case .photo: "请对准一张银行卡的正面，尽量露出银行标志和主要图案。"
         case .wrongKind: "请核对卡片类型，或返回对应的分类添加卡片。"
-        case .unknown: "可以按银行或卡产品查找，也可以先记账，之后再补充卡面。"
+        case .unknown: "请将卡片正面对准取景框重新拍摄，或按银行和产品名称手动查找。"
         }
     }
 }
@@ -45,7 +52,6 @@ enum CardScanIssue {
 final class CardScanModel {
     enum Screen {
         case preparing, camera, reading, album, catalog
-        case realign(ScanGuidance)
         case review([CardCandidate], kindConflict: Bool)
         case message(CardScanIssue)
     }
@@ -58,7 +64,6 @@ final class CardScanModel {
     let kind: CardKind
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var generation = UUID()
-    @ObservationIgnored private var retrying = false
     @ObservationIgnored private var albumOrigin: Screen?
 
     init(kind: CardKind) { self.kind = kind }
@@ -78,7 +83,7 @@ final class CardScanModel {
     func resume(presentAlbum: @escaping @MainActor () -> Void) {
         switch screen {
         case .preparing: retry(presentAlbum: presentAlbum)
-        case .camera, .reading, .realign: open()
+        case .camera, .reading: open()
         default: break
         }
     }
@@ -96,19 +101,19 @@ final class CardScanModel {
     }
 
     func libraryChanged() {
+        if case .camera = screen, camera != nil { open(); return }
         guard case .review = screen else { return }
         stop()
         screen = .message(.catalog(CardServiceError.outOfDate.localizedDescription))
     }
 
-    func open(_ mode: CardScannerMode = .camera, retry: Bool = false,
+    func open(_ mode: CardScannerMode = .camera,
               presentAlbum: (@MainActor () -> Void)? = nil) {
         let previous = screen
         // Keep the original screen through interruptions, without retaining a view callback.
         albumOrigin = presentAlbum == nil ? nil : (albumOrigin ?? previous)
         stop()
         guard mode == .camera else { screen = .catalog; return }
-        retrying = retry
         screen = .preparing
         let token = generation
         work = Task { [weak self] in
@@ -128,8 +133,10 @@ final class CardScanModel {
                 guard let self, self.generation == token else { return }
                 work = nil
                 guard granted else { screen = .message(.permission); return }
-                camera = CardCamera { [weak self] event in
+                let revision = WalletArtworkCache.shared.revision
+                camera = CardCamera(kind: kind) { [weak self] event in
                     guard let self, self.generation == token else { return }
+                    guard revision == WalletArtworkCache.shared.revision else { self.open(); return }
                     self.receive(event)
                 }
                 screen = .camera
@@ -154,8 +161,14 @@ final class CardScanModel {
             if !available { torchOn = false }
         case .progress(let current):
             if current != progress { progress = current }
-        case .photo(let data):
-            read { data }
+        case .photo(let data, let viewport, let portrait):
+            read(viewport: viewport, portrait: portrait) { data }
+        case .matched(let match):
+            stop()
+            review(match)
+        case .recognitionFailed(let message):
+            stop()
+            screen = .message(.catalog(message))
         case .interrupted:
             stop()
             screen = .message(.unavailable)
@@ -164,7 +177,7 @@ final class CardScanModel {
 
     func useAlbum(_ item: PhotosPickerItem) {
         albumOrigin = screen
-        read(fromAlbum: true) {
+        read(viewport: nil, portrait: false) {
             guard let data = try await item.loadTransferable(type: Data.self) else { throw ScanGuidance.invalid }
             return data
         }
@@ -172,21 +185,20 @@ final class CardScanModel {
 
     // Keep raw bytes and pixels inside a single cancellable operation. The
     // observable UI receives only the result and public catalog identifiers.
-    private func read(fromAlbum: Bool = false, data: @escaping @Sendable () async throws -> Data) {
+    private func read(viewport: CGSize?, portrait: Bool, data: @escaping @Sendable () async throws -> Data) {
         stop()
+        let fromAlbum = viewport == nil
         screen = fromAlbum ? .album : .reading
         let token = generation
         let revision = WalletArtworkCache.shared.revision
         let kind = self.kind
         work = Task { [weak self] in
             do {
-                let result = try await Self.match(data: data, fromAlbum: fromAlbum, kind: kind)
+                let result = try await Self.match(data: data, viewport: viewport, portrait: portrait, kind: kind)
                 guard let self, self.generation == token else { return }
                 guard revision == WalletArtworkCache.shared.revision else { throw CardServiceError.outOfDate }
                 work = nil
-                let candidates = CardCandidate.grouped(result.choices)
-                guard !candidates.isEmpty else { screen = .message(.unknown); return }
-                screen = .review(candidates, kindConflict: result.kindConflict)
+                review(result)
             } catch {
                 guard let self, self.generation == token else { return }
                 work = nil
@@ -194,15 +206,6 @@ final class CardScanModel {
                     screen = .message(.wrongKind(expected))
                 } else if error is CardArtFailure || error is CardServiceError {
                     screen = .message(.catalog(error.localizedDescription))
-                } else if !fromAlbum, !retrying, let issue = error as? ScanGuidance {
-                    // Re-arm once for a failed high-resolution quality check,
-                    // never for an uncertain match or an unknown card.
-                    screen = .realign(issue)
-                    work = Task { [weak self] in
-                        try? await Task.sleep(for: .milliseconds(1600))
-                        guard let self, self.generation == token else { return }
-                        self.open(retry: true)
-                    }
                 } else {
                     screen = .message(.photo(error as? ScanGuidance ?? .invalid))
                 }
@@ -211,14 +214,20 @@ final class CardScanModel {
     }
 
     private nonisolated static func match(
-        data: @Sendable () async throws -> Data, fromAlbum: Bool, kind: CardKind
+        data: @Sendable () async throws -> Data, viewport: CGSize?, portrait: Bool, kind: CardKind
     ) async throws -> CardArtMatch {
         try Task.checkCancellation()
         let bytes = try await data()
         try Task.checkCancellation()
-        let image = try autoreleasepool { try CardImaging.extract(bytes, fromAlbum: fromAlbum) }
+        let image = try autoreleasepool { try CardImaging.extract(bytes, viewport: viewport, portrait: portrait) }
         try Task.checkCancellation()
         return try await CardArtStore.shared.match(image, kind: kind)
+    }
+
+    private func review(_ result: CardArtMatch) {
+        guard CardCaptureGate.canReview(result) else { screen = .message(.unknown); return }
+        let candidates = CardCandidate.grouped(result.choices)
+        screen = .review(candidates, kindConflict: result.kindConflict)
     }
 
     func noneMatched() {

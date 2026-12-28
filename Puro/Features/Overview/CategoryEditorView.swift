@@ -38,7 +38,7 @@ struct CategoryEditorView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Image(systemName: symbol)
-                        .font(.system(size: 39, weight: .regular))
+                        .appSymbol(.placeholder)
                         .frame(width: 84, height: 84)
                         .background(Color.appCard, in: RoundedRectangle(cornerRadius: 26))
                         .frame(maxWidth: .infinity)
@@ -62,7 +62,7 @@ struct CategoryEditorView: View {
                         subtitle("新类型会显示在首页，并拥有独立的分组和明细。")
                         archivedCategories
                     }
-                    if let error { Text(error).font(.footnote).foregroundStyle(Color.appNegative) }
+                    if let error { Text(error).appFont(.footnote).foregroundStyle(Color.appNegative) }
                 }
                 .foregroundStyle(Color.appPrimaryText)
                 .padding(Theme.Spacing.screen)
@@ -83,7 +83,7 @@ struct CategoryEditorView: View {
     }
 
     private func subtitle(_ text: String) -> some View {
-        Text(text).font(.footnote).foregroundStyle(Color.appSecondaryText).padding(.leading, 3)
+        Text(text).appFont(.footnote).foregroundStyle(Color.appSecondaryText).padding(.leading, 3)
     }
 
     private var symbolGrid: some View {
@@ -92,7 +92,7 @@ struct CategoryEditorView: View {
                 let selected = symbol == item.0
                 Button { symbol = item.0 } label: {
                     Image(systemName: item.0)
-                        .font(.system(size: 23))
+                        .appSymbol(.action)
                         .frame(maxWidth: .infinity, minHeight: 56)
                         .foregroundStyle(selected ? onAccent : Color.appPrimaryText)
                         .background(selected ? accent : Color.appCard, in: RoundedRectangle(cornerRadius: 14))

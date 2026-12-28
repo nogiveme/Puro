@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+python3 Scripts/check-typography.py
 xcodebuild -version
 device=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys

@@ -53,7 +53,7 @@ struct BusinessDetailView: View {
                     Button { editingCard = true } label: {
                         VStack {
                             CardArtworkPreview(artworkID: item.artworkID, institution: item.counterparty ?? "")
-                            Label("查看或更换卡面", systemImage: "camera").appFont(15)
+                            Label("查看或更换卡面", systemImage: "camera").appFont(.subheadline)
                         }
                     }
                     .buttonStyle(.plain)
@@ -68,18 +68,20 @@ struct BusinessDetailView: View {
         .toolbar {
             if !item.isArchived {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button("编辑明细") { editing = true }
-                        if item.category == .fixed {
+                    if item.category == .fixed {
+                        Menu {
                             Button("移动分类") { moving = true }
                             Button("处置资产", role: .destructive) { settling = true }
-                        } else {
-                            Button("仅校准未结金额") { editing = true }
+                        } label: {
+                            Image(systemName: "ellipsis").appSymbol(.toolbar)
                         }
-                    } label: {
-                        Image(systemName: "ellipsis")
+                        .accessibilityLabel("更多操作")
+                    } else {
+                        Button { editing = true } label: {
+                            Image(systemName: "pencil").appSymbol(.toolbar)
+                        }
+                        .accessibilityLabel("编辑明细与未结金额")
                     }
-                    .accessibilityLabel("更多操作")
                 }
             }
         }
@@ -114,17 +116,17 @@ struct BusinessDetailView: View {
         return VStack(spacing: 8) {
             BusinessSymbol(symbol: item.symbolName)
             Text(item.businessTitle)
-                .appFont(25, weight: .bold)
+                .appFont(.title)
                 .foregroundStyle(Color.appPrimaryText)
             if let subtitle = fixed ? item.fixedTypeName : (item.counterparty == nil ? "往来人待核对" : item.name) {
-                Text(subtitle).appFont(15).foregroundStyle(Color.appSecondaryText)
+                Text(subtitle).appFont(.subheadline).foregroundStyle(Color.appSecondaryText)
             }
             Text(item.disposedAt == nil ? caption : "已处置")
-                .appFont(13)
+                .appFont(.footnote)
                 .foregroundStyle(Color.appSecondaryText)
                 .padding(.top, 24)
-            AmountText(value: item.balance, size: 33, hidden: hidden)
-            if item.overdue { Text("已逾期").appFont(13).foregroundStyle(Color.appNegative) }
+            AmountText(value: item.balance, style: .hero, hidden: hidden)
+            if item.overdue { Text("已逾期").appFont(.footnote).foregroundStyle(Color.appNegative) }
         }
         .multilineTextAlignment(.center)
     }
@@ -133,7 +135,7 @@ struct BusinessDetailView: View {
         BusinessPanel {
             if item.category == .fixed {
                 if let price = item.fixedPurchasePrice {
-                    BusinessRow(title: "购入价") { AmountText(value: price, size: 16, hidden: hidden) }
+                    BusinessRow(title: "购入价") { AmountText(value: price, style: .row, hidden: hidden) }
                     Divider()
                 }
                 if let date = item.fixedPurchaseDate {
@@ -193,8 +195,8 @@ struct BusinessDetailView: View {
         return VStack(alignment: .leading, spacing: 6) {
             ValueRow(
                 label: Text(event?.title ?? (record.note.isEmpty ? record.accountName : record.note))
-                    .appFont(15, weight: .medium),
-                value: AmountText(value: principal, size: 16, weight: .medium, hidden: hidden, signed: event == nil)
+                    .appFont(.sectionTitle),
+                value: AmountText(value: principal, style: .row, hidden: hidden, signed: event == nil)
             )
             HStack {
                 dateLabel(record.date)
@@ -211,17 +213,17 @@ struct BusinessDetailView: View {
                     }
                 }
             }
-            .appFont(13)
+            .appFont(.footnote)
             .foregroundStyle(Color.appSecondaryText)
             if let event {
                 if event.interestCents != 0 {
                     HStack {
                         Text("利息")
-                        AmountText(value: Double(event.interestCents) / 100, size: 14, weight: .medium, hidden: hidden)
+                        AmountText(value: Double(event.interestCents) / 100, style: .subtotal, hidden: hidden)
                     }
-                    .appFont(14)
+                    .appFont(.subheadline)
                 }
-                if !event.note.isEmpty { Text(event.note).appFont(13).foregroundStyle(Color.appSecondaryText) }
+                if !event.note.isEmpty { Text(event.note).appFont(.footnote).foregroundStyle(Color.appSecondaryText) }
             }
         }
         .padding(.vertical, 10)
@@ -230,11 +232,11 @@ struct BusinessDetailView: View {
     @ViewBuilder private func action(_ item: AssetAccount) -> some View {
         if !item.isArchived {
             if item.category == .fixed {
-                BusinessPrimaryButton(title: "更新估值") { editing = true }
+                BusinessPrimaryButton(title: "编辑明细与估值") { editing = true }
             } else if item.balance > 0 {
                 BusinessPrimaryButton(title: item.category == .liability ? "记录还款" : "记录收款") { settling = true }
             } else {
-                Text("已结清").appFont(16).foregroundStyle(Color.appSecondaryText).padding()
+                Text("已结清").appFont(.body).foregroundStyle(Color.appSecondaryText).padding()
             }
         }
     }

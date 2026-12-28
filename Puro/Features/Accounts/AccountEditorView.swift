@@ -136,7 +136,7 @@ struct AccountEditorView: View {
                     }
                     if let errorMessage {
                         Text(errorMessage)
-                            .appFont(12)
+                            .appFont(.footnote)
                             .foregroundStyle(Color.appNegative)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -165,7 +165,7 @@ struct AccountEditorView: View {
                         save()
                     }
                     .disabled(walletSection == .virtual && WalletTemplateKind(institution: institution) == nil)
-                    .fontWeight(.semibold)
+                    .appFont(.primaryButton)
                     .foregroundStyle(accent)
                 }
             }
@@ -235,7 +235,7 @@ struct AccountEditorView: View {
                     VStack(spacing: 12) {
                         CardArtworkPreview(artworkID: account.artworkID, institution: account.institution)
                         Label(account.artworkID == nil ? "识别卡面" : "查看或更换卡面", systemImage: "camera")
-                            .appFont(15, weight: .medium)
+                            .appFont(.sectionTitle)
                     }
                 }
                 .buttonStyle(.plain)
@@ -261,7 +261,7 @@ struct AccountEditorView: View {
                         Button("移除", role: .destructive) { cardSelection = nil }
                     }
                 }
-                .appFont(14, weight: .medium)
+                .appFont(.sectionTitle)
                 .padding(14)
                 .appCardStyle(radius: 16)
             }
@@ -271,7 +271,7 @@ struct AccountEditorView: View {
     private var walletTemplates: some View {
         let selected = WalletTemplateKind(institution: institution)
         return VStack(alignment: .leading, spacing: 12) {
-            Text("选择钱包模板").appFont(15, weight: .semibold)
+            Text("选择钱包模板").appFont(.sectionTitle)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 148), spacing: 12)], spacing: 12) {
                 ForEach(WalletTemplateKind.allCases, id: \.self) { kind in
                     Button {
@@ -282,7 +282,7 @@ struct AccountEditorView: View {
                         VStack(spacing: 6) {
                             VirtualWalletCard(kind: kind).accessibilityHidden(true)
                             Label(kind.title, systemImage: selected == kind ? "checkmark.circle.fill" : "circle")
-                                .appFont(14, weight: .medium)
+                                .appFont(.sectionTitle)
                                 .foregroundStyle(selected == kind ? accent : Color.appSecondaryText)
                         }
                     }
@@ -339,7 +339,7 @@ struct AccountEditorView: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("标的代码")
-                    .appFont(11)
+                    .appFont(.footnote)
                     .foregroundStyle(Color.appSecondaryText)
                 Spacer()
                 if searchModel.isSearching {
@@ -349,7 +349,7 @@ struct AccountEditorView: View {
             }
 
             TextField("输入代码或名称，例如 600519 / 茅台", text: $ticker)
-                .appFont(16)
+                .appFont(.body)
                 .foregroundStyle(Color.appPrimaryText)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -365,10 +365,10 @@ struct AccountEditorView: View {
                quote.ticker == query.trimmingCharacters(in: .whitespacesAndNewlines) {
                 HStack(spacing: 6) {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 12))
+                        .appSymbol(.disclosure)
                         .foregroundStyle(Color.appPositive)
                     Text("\(quote.name) · 现价 \(money.unitPrice(quote.price, isFund: subType == .fund))")
-                        .appFont(12)
+                        .appFont(.footnote)
                         .foregroundStyle(Color.appSecondaryText)
                         .lineLimit(1)
                 }
@@ -377,7 +377,7 @@ struct AccountEditorView: View {
                       !searchModel.isSearching,
                       searchModel.suggestions.isEmpty {
                 Text("未找到匹配标的，请检查代码或名称")
-                    .appFont(11)
+                    .appFont(.footnote)
                     .foregroundStyle(Color.appNegative)
             }
 
@@ -420,7 +420,7 @@ struct AccountEditorView: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(suggestion.name)
-                    .appFont(14, weight: .medium)
+                    .appFont(.listTitle)
                     .foregroundStyle(Color.appPrimaryText)
                     .lineLimit(1)
                 HStack(spacing: 4) {
@@ -429,14 +429,14 @@ struct AccountEditorView: View {
                         Text("· \(suggestion.marketLabel)")
                     }
                 }
-                .appNumber(11, weight: .regular)
+                .appNumber(.secondary)
                 .foregroundStyle(Color.appSecondaryText)
             }
 
             Spacer(minLength: 6)
 
             Text(suggestion.kind == .fund ? "基金" : "股票")
-                .appFont(11, weight: .medium)
+                .appFont(.footnote)
                 .foregroundStyle(accent)
                 .padding(.horizontal, 7)
                 .padding(.vertical, 3)
@@ -459,7 +459,7 @@ struct AccountEditorView: View {
     private var investmentAccountField: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("投资账户")
-                .appFont(11)
+                .appFont(.footnote)
                 .foregroundStyle(Color.appSecondaryText)
 
             Menu {
@@ -470,11 +470,11 @@ struct AccountEditorView: View {
             } label: {
                 HStack {
                     Text(investmentAccountName.isEmpty ? "默认账户" : investmentAccountName)
-                        .appFont(15)
+                        .appFont(.subheadline)
                         .foregroundStyle(Color.appPrimaryText)
                     Spacer()
                     Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 11, weight: .semibold))
+                        .appSymbol(.disclosure)
                         .foregroundStyle(Color.appTertiaryText)
                 }
             }
@@ -498,7 +498,7 @@ struct AccountEditorView: View {
         let iconColor = account == nil && institution.isEmpty ? accent : Color(hexString: selectedBrandHex)
         return VStack(alignment: .leading, spacing: 6) {
             Text("机构")
-                .appFont(11)
+                .appFont(.footnote)
                 .foregroundStyle(Color.appSecondaryText)
 
             Button {
@@ -511,13 +511,13 @@ struct AccountEditorView: View {
                     )
 
                     Text(institution.isEmpty ? "选择机构" : institution)
-                        .appFont(15)
+                        .appFont(.subheadline)
                         .foregroundStyle(Color.appPrimaryText)
 
                     Spacer()
 
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 11, weight: .semibold))
+                        .appSymbol(.disclosure)
                         .foregroundStyle(Color.appTertiaryText)
                 }
                 .padding(.horizontal, 10)
@@ -553,11 +553,11 @@ struct AccountEditorView: View {
         VStack(alignment: .leading, spacing: 6) {
             if needsGroupSelection {
                 Text("请为目标账户选择分组或「未分组」。")
-                    .appFont(12)
+                    .appFont(.footnote)
                     .foregroundStyle(Color.appSecondaryText)
             } else if !groupChosen && openedGroupID == nil && !openedGroupName.isEmpty {
                 Text("原分组「\(openedGroupName)」待确认")
-                    .appFont(12)
+                    .appFont(.footnote)
                     .foregroundStyle(Color.appSecondaryText)
             }
             ScopedGroupPicker(
@@ -572,7 +572,7 @@ struct AccountEditorView: View {
     }
 
     private var balanceCard: some View {
-        decimalField(balanceTitle, text: $balanceText, numberSize: 17)
+        decimalField(balanceTitle, text: $balanceText)
             .padding(14)
             .appCardStyle(radius: 16)
     }
@@ -582,7 +582,7 @@ struct AccountEditorView: View {
             decimalField("持仓总成本（未知可留空）", text: $costText)
             decimalField("持仓份额", text: $sharesText, isShares: true)
             Text("填写份额后，下拉刷新会用实时价格更新市值")
-                .appFont(11)
+                .appFont(.footnote)
                 .foregroundStyle(Color.appTertiaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -593,7 +593,7 @@ struct AccountEditorView: View {
     private var subtypePicker: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("投资类别")
-                .appFont(11)
+                .appFont(.footnote)
                 .foregroundStyle(Color.appSecondaryText)
             Picker("投资类别", selection: $subType) {
                 ForEach(InvestmentSubType.allCases) { type in
@@ -612,7 +612,7 @@ struct AccountEditorView: View {
             showArchiveConfirm = true
         } label: {
             Text("归档账户")
-                .appFont(15, weight: .medium)
+                .appFont(.sectionTitle)
                 .foregroundStyle(Color.appNegative)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: 46)
@@ -634,10 +634,10 @@ struct AccountEditorView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .appFont(11)
+                .appFont(.footnote)
                 .foregroundStyle(Color.appSecondaryText)
             TextField(placeholder, text: text)
-                .appFont(16)
+                .appFont(.body)
                 .foregroundStyle(Color.appPrimaryText)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
@@ -648,21 +648,20 @@ struct AccountEditorView: View {
     private func decimalField(
         _ title: String,
         text: Binding<String>,
-        numberSize: CGFloat = 16,
         isShares: Bool = false
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .appFont(11)
+                .appFont(.footnote)
                 .foregroundStyle(Color.appSecondaryText)
             HStack(spacing: 4) {
                 Text(isShares ? "份" : money.inputPrefix)
-                    .appFont(15, weight: .medium)
+                    .appFont(.sectionTitle)
                     .foregroundStyle(Color.appSecondaryText)
                 TextField("0", text: text)
                     .accessibilityLabel(isShares ? title : "\(title)，人民币")
                     .keyboardType(.decimalPad)
-                    .appNumber(numberSize, weight: .semibold)
+                    .appNumber(.row)
                     .foregroundStyle(Color.appPrimaryText)
             }
             if !isShares {

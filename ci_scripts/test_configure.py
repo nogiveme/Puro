@@ -53,6 +53,9 @@ class ConfigTests(unittest.TestCase):
         script = self.root / "ci_scripts" / "configure.py"
         script.parent.mkdir(parents=True)
         shutil.copyfile(configure.__file__, script)
+        checker = Path(__file__).resolve().parents[1] / "Scripts" / "check-typography.py"
+        (self.root / "Scripts").mkdir()
+        shutil.copy(checker, self.root / "Scripts")
         keyfile = self.root / "key.pub"
         keyfile.write_text(KEY + "\n")
         subprocess.run([sys.executable, script, "--origin", ORIGIN, "--public-key", keyfile], check=True)

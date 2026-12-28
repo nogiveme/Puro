@@ -128,7 +128,7 @@ struct CatalogCardImage: View {
                     .frame(maxHeight: thumbnail ? 90 : 380)
             } else if unavailable {
                 Label("此设备暂缺卡面", systemImage: "creditcard")
-                    .appFont(thumbnail ? 11 : 14).foregroundStyle(Color.appSecondaryText)
+                    .appFont(thumbnail ? .caption : .subheadline).foregroundStyle(Color.appSecondaryText)
                     .frame(minHeight: 60)
             } else {
                 ProgressView().frame(minHeight: 70)

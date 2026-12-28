@@ -6,8 +6,6 @@ struct GenericCategoryView: View {
     let category: AssetCategory
     var customCategoryID: UUID? = nil
 
-    @Environment(\.appAccent) private var accent
-    @Environment(\.appOnAccent) private var onAccent
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
     @Query private var customCategories: [CustomAssetCategory]
     @AppStorage(SettingsKey.amountsHidden) private var hidden = false
@@ -63,9 +61,9 @@ struct GenericCategoryView: View {
                 if current.isEmpty {
                     VStack(spacing: 12) {
                         Image(systemName: fixed ? "shippingbox" : "person")
-                            .font(.system(size: 32, weight: .light))
+                            .appSymbol(.placeholder)
                         Text(search.isEmpty && person == nil ? (category == .fixed ? "还没有明细" : "暂无未结明细") : "没有符合条件的明细")
-                            .appFont(15)
+                            .appFont(.subheadline)
                     }
                     .foregroundStyle(Color.appSecondaryText)
                     .frame(maxWidth: .infinity)
@@ -75,7 +73,7 @@ struct GenericCategoryView: View {
                     DisclosureGroup(isExpanded: $showClosed) {
                         rows(history).padding(.top, 8)
                     } label: {
-                        Text("\(closedLabel)（\(history.count)）").appFont(15, weight: .medium)
+                        Text("\(closedLabel)（\(history.count)）").appFont(.sectionTitle)
                     }
                 }
             }
@@ -90,17 +88,7 @@ struct GenericCategoryView: View {
         .navigationBarBackButtonHidden(true)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) { NavigationBackButton() }
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Button { add(nil) } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(onAccent)
-                        .frame(width: 34, height: 34)
-                        .background(accent, in: Circle())
-                }
-                .accessibilityLabel(addTitle)
-                actions
-            }
+            ToolbarItem(placement: .topBarTrailing) { actions }
         }
         .safeAreaInset(edge: .bottom) {
             BusinessPrimaryButton(title: addTitle, symbol: "plus") { add(nil) }
@@ -121,9 +109,9 @@ struct GenericCategoryView: View {
     private var header: some View {
         VStack(spacing: 7) {
             Text(fixed ? "当前估值" : debt ? "待还总额" : "待收总额")
-                .appFont(14)
+                .appFont(.subheadline)
                 .foregroundStyle(Color.appSecondaryText)
-            AmountText(value: current.reduce(0) { $0 + $1.balance }, size: 37, hidden: hidden)
+            AmountText(value: current.reduce(0) { $0 + $1.balance }, style: .hero, hidden: hidden)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 18)
@@ -154,7 +142,7 @@ struct GenericCategoryView: View {
             TextField(fixed ? "搜索物品、类型或分组" : "搜索\(partyLabel)、事由或分组", text: $search)
             Button("取消") { searching = false; search = "" }
         }
-        .appFont(15)
+        .appFont(.subheadline)
         .foregroundStyle(Color.appSecondaryText)
         .padding(12)
         .background(Color.appElevated, in: RoundedRectangle(cornerRadius: 13))
@@ -163,7 +151,7 @@ struct GenericCategoryView: View {
     private var clearParty: some View {
         Button { person = nil } label: {
             Label(person ?? "", systemImage: "xmark.circle")
-                .appFont(15)
+                .appFont(.subheadline)
                 .foregroundStyle(Color.appPrimaryText)
                 .padding(10)
                 .background(Color.appCard, in: Capsule())
@@ -186,21 +174,21 @@ struct GenericCategoryView: View {
     private func row(_ item: AssetAccount) -> some View {
         HStack(spacing: 12) {
             Image(systemName: item.symbolName)
-                .font(.system(size: 20, weight: .regular))
+                .appSymbol(.action)
                 .frame(width: 36, height: 36)
                 .background(Color.appBackground, in: RoundedRectangle(cornerRadius: 11))
                 .accessibilityHidden(true)
             ValueRow(
                 label: VStack(alignment: .leading, spacing: 4) {
-                    Text(item.businessTitle).appFont(16, weight: .medium)
+                    Text(item.businessTitle).appFont(.listTitle)
                     HStack {
                         Text(fixed ? (item.fixedTypeName ?? title) : item.counterparty == nil ? "待核对" : item.name)
                             .foregroundStyle(Color.appSecondaryText)
                         if item.overdue { Text("逾期").foregroundStyle(Color.appNegative) }
                     }
-                    .appFont(13)
+                    .appFont(.footnote)
                 },
-                value: AmountText(value: item.balance, size: 16, weight: .semibold, hidden: hidden)
+                value: AmountText(value: item.balance, style: .row, hidden: hidden)
             )
         }
         .padding(.vertical, 12)

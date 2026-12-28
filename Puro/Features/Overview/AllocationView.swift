@@ -7,6 +7,8 @@ struct AllocationView: View {
     var onOpenCategory: ((Route) -> Void)? = nil
     var onOpenHolding: ((UUID) -> Void)? = nil
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
     @Environment(AppRouter.self) private var router
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
 
@@ -93,10 +95,26 @@ struct AllocationView: View {
             if entries.isEmpty {
                 Spacer()
                 Text("暂无资产数据")
-                    .appFont(14)
+                    .appFont(.subheadline)
                     .foregroundStyle(Color.appSecondaryText)
                     .frame(maxWidth: .infinity)
                 Spacer()
+            } else if typeSize.isAccessibilitySize {
+                ScrollView {
+                    LazyVStack(spacing: 12) {
+                        ForEach(entries) { entry in
+                            Button { handleSelection(entry) } label: {
+                                ValueRow(
+                                    label: Text(entry.label).appFont(.listTitle),
+                                    value: AmountText(value: entry.amount, style: .row, hidden: amountsHidden)
+                                )
+                                .padding()
+                                .appCardStyle()
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
             } else {
                 TreemapView(entries: entries) { entry in
                     handleSelection(entry)

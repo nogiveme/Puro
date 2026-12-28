@@ -22,19 +22,17 @@ struct InvestmentDetailView: View {
                 VStack(spacing: 18) {
                     header(account)
                     SettingsCard {
-                        Button { editorTarget = AccountEditorTarget(category: .investment, account: account) } label: {
-                            SettingsRow(symbol: "building.columns", title: "所属账户") {
-                                SettingsDisclosure(value: account.investmentAccountName.isEmpty ? "默认账户" : account.investmentAccountName)
-                            }
+                        SettingsRow(symbol: "building.columns", title: "所属账户") {
+                            Text(account.investmentAccountName.isEmpty ? "默认账户" : account.investmentAccountName)
+                                .appFont(.subheadline)
+                                .foregroundStyle(Color.appSecondaryText)
                         }
-                        .buttonStyle(.plain)
                         SettingsDivider()
-                        Button { editorTarget = AccountEditorTarget(category: .investment, account: account) } label: {
-                            SettingsRow(symbol: "folder", title: "分组") {
-                                SettingsDisclosure(value: account.groupName.isEmpty ? "未分组" : account.groupName)
-                            }
+                        SettingsRow(symbol: "folder", title: "分组") {
+                            Text(account.groupName.isEmpty ? "未分组" : account.groupName)
+                                .appFont(.subheadline)
+                                .foregroundStyle(Color.appSecondaryText)
                         }
-                        .buttonStyle(.plain)
                     }
                     metrics(account)
                     position(account)
@@ -62,20 +60,13 @@ struct InvestmentDetailView: View {
                 NavigationBackButton(label: "投资")
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Menu {
+                if let account {
                     Button {
-                        guard let current = account else { return }
-                        editorTarget = AccountEditorTarget(
-                            category: .investment,
-                            account: current
-                        )
+                        editorTarget = AccountEditorTarget(category: .investment, account: account)
                     } label: {
-                        Label("编辑持仓", systemImage: "pencil")
+                        Image(systemName: "pencil").appSymbol(.toolbar)
                     }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(Color.appSecondaryText)
+                    .accessibilityLabel("编辑持仓")
                 }
             }
         }
@@ -94,23 +85,23 @@ struct InvestmentDetailView: View {
         )
         return VStack(spacing: 8) {
             Text(account.ticker.isEmpty ? account.subType.title : "\(account.ticker) · \(account.subType.title)")
-                .appFont(12)
+                .appFont(.footnote)
                 .foregroundStyle(Color.appSecondaryText)
-            AmountText(value: account.balance, size: 40, hidden: amountsHidden)
+            AmountText(value: account.balance, style: .hero, hidden: amountsHidden)
             if account.holdingCheckedAt == nil || account.quoteFetchedAt != nil {
                 ChangeChip(text: MoneyFormat.percent(account.dayChangePercent), tint: tint)
             }
             if let checked = account.holdingCheckedAt {
                 Text("持仓核对 " + checked.formatted(date: .numeric, time: .shortened))
-                    .appFont(11).foregroundStyle(Color.appSecondaryText)
+                    .appFont(.footnote).foregroundStyle(Color.appSecondaryText)
             }
             if let fetched = account.quoteFetchedAt {
                 Text("行情刷新 " + fetched.formatted(date: .numeric, time: .shortened))
-                    .appFont(11).foregroundStyle(Color.appSecondaryText)
+                    .appFont(.footnote).foregroundStyle(Color.appSecondaryText)
             }
             if let quote = quoteStore.quote(for: account) {
                 Text("现价 \(money.unitPrice(quote.price, isFund: account.subType == .fund))")
-                    .appNumber(11, weight: .medium)
+                    .appNumber(.secondary)
                     .foregroundStyle(Color.appSecondaryText)
             }
             if let points = quoteStore.quote(for: account)?.sparkline, points.count > 1 {
@@ -154,13 +145,13 @@ struct InvestmentDetailView: View {
     private func metric(title: String, value: String, tint: Color) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(title)
-                .appFont(11)
+                .appFont(.footnote)
                 .foregroundStyle(Color.appSecondaryText)
             Text(amountsHidden ? "••••" : value)
-                .appNumber(15, weight: .semibold)
+                .appNumber(.subtotal)
                 .foregroundStyle(tint)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.85)
         }
     }
 
@@ -187,10 +178,10 @@ struct InvestmentDetailView: View {
                 ForEach(rows.indices, id: \.self) { index in
                     ValueRow(
                         label: Text(rows[index].0)
-                            .appFont(14)
+                            .appFont(.subheadline)
                             .foregroundStyle(Color.appSecondaryText),
                         value: Text(amountsHidden ? "••••" : rows[index].1)
-                            .appNumber(14, weight: .semibold)
+                            .appNumber(.subtotal)
                             .foregroundStyle(Color.appPrimaryText)
                     )
                     .padding(.horizontal, 14)

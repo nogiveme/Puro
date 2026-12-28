@@ -98,10 +98,10 @@ struct HoldingsReviewView: View {
     private var holdingsSection: some View {
         Section {
             ForEach(Array(input.warnings.enumerated()), id: \.offset) { _, warning in
-                Text(warning).font(.footnote).foregroundStyle(.secondary)
+                Text(warning).appFont(.footnote).foregroundStyle(.secondary)
             }
             if input.overlapCount > 0 {
-                Text("已合并 \(input.overlapCount) 行相同持仓").font(.footnote)
+                Text("已合并 \(input.overlapCount) 行相同持仓").appFont(.footnote)
             }
             ForEach($input.rows) { $row in
                 HoldingRowEditor(row: $row, accounts: accounts)
@@ -163,7 +163,7 @@ struct HoldingsReviewView: View {
             }
             if case .split = input.cash {
                 Text("这笔旧总额将改为券商现金，持仓独立计值。务必核对原总额只包含本次持仓与现金。")
-                    .font(.footnote)
+                    .appFont(.footnote)
             }
         } header: {
             Text("已有证券资产怎样记过？")
@@ -204,7 +204,7 @@ private struct HoldingNumberField: View {
             TextField("未提供", text: $text)
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.trailing)
-                .monospacedDigit()
+                .appNumber(.row)
         }
     }
 }
@@ -240,19 +240,19 @@ private struct HoldingRowEditor: View {
             HoldingNumberField(title: "成本单价", text: $row.costPrice)
             HoldingNumberField(title: "总成本（优先）", text: $row.totalCost)
             if !row.warning.isEmpty {
-                Text("原图提示 · \(row.warning)").font(.footnote).foregroundStyle(.secondary)
+                Text("原图提示 · \(row.warning)").appFont(.footnote).foregroundStyle(.secondary)
             }
         } label: {
             VStack(alignment: .leading, spacing: 4) {
                 Text("\(row.name.isEmpty ? "待补名称" : row.name)  \(row.ticker)")
                 if let values = try? row.validated() {
                     Text("\(row.shares) 股 / 份 · \(MoneyFormat.currency(values.value, decimals: true))")
-                        .font(.subheadline).monospacedDigit()
+                        .appNumber(.subtotal)
                 } else {
-                    Text("待核对数量、代码或价格").foregroundStyle(.orange).font(.footnote)
+                    Text("待核对数量、代码或价格").foregroundStyle(.orange).appFont(.footnote)
                 }
                 if row.page > 0 {
-                    Text("第 \(row.page) 屏").font(.caption).foregroundStyle(.secondary)
+                    Text("第 \(row.page) 屏").appFont(.caption).foregroundStyle(.secondary)
                 }
             }
         }
@@ -280,7 +280,7 @@ private struct HoldingRowEditor: View {
                 results.removeAll()
             }
         }
-        if !searchMessage.isEmpty { Text(searchMessage).font(.footnote) }
+        if !searchMessage.isEmpty { Text(searchMessage).appFont(.footnote) }
     }
 }
 
@@ -334,10 +334,10 @@ private struct HoldingsDiff: View {
             LabeledContent("净资产变化", value: MoneyFormat.currency(plan.delta, signed: true, decimals: true))
             if !plan.newerPrices.isEmpty {
                 Text("已用较新的行情重新估值 · " + plan.newerPrices.joined(separator: "、"))
-                    .font(.footnote)
+                    .appFont(.footnote)
             }
             ForEach(plan.notices.indices, id: \.self) { i in
-                Text(plan.notices[i]).font(.footnote).foregroundStyle(.orange)
+                Text(plan.notices[i]).appFont(.footnote).foregroundStyle(.orange)
             }
         } footer: {
             Text("净值差额含资产补录、估值和校准。不会计入消费或投资收益。")
@@ -346,19 +346,19 @@ private struct HoldingsDiff: View {
             ForEach(plan.changed) { change in
                 let item = change.after
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("\(item.name)  \(item.ticker)").font(.headline)
+                    Text("\(item.name)  \(item.ticker)").appFont(.listTitle)
                     if item.archived { Text("将清零并归档此重复总额").foregroundStyle(.orange) }
                     if let old = change.before, old.name != item.name {
                         Text("原条目 · \(old.name)").foregroundStyle(.secondary)
                     }
                     Text((change.before.map { MoneyFormat.currency($0.balance, decimals: true) } ?? "新增") +
                          " → " + MoneyFormat.currency(item.balance, decimals: true))
-                        .monospacedDigit()
+                        .appNumber(.row)
                     if item.category == .investment {
                         let cost = item.status == "unknown" || (item.status.isEmpty && item.cost == 0)
                             ? "待补" : MoneyFormat.currency(item.cost, decimals: true)
                         Text("持仓 \(MoneyFormat.grouped(change.before?.quantity ?? 0)) → \(MoneyFormat.grouped(item.quantity)) · 总成本\(item.status == "estimated" ? "约" : "") \(cost)")
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .appFont(.footnote).foregroundStyle(.secondary)
                     }
                 }
             }

@@ -81,40 +81,39 @@ struct CardOutline: Equatable, Sendable {
 }
 
 enum CardFraming {
-    /// The format field of view is measured along the sensor's native horizontal
-    /// axis. Account for the preview's aspect-fill crop and both card orientations.
-    static func zoom(minimumFocusMM: Int, horizontalFOV: CGFloat, sensor: CGSize,
-                     viewport: CGSize, rotated: Bool, maximumZoom: CGFloat) -> CGFloat {
-        guard minimumFocusMM > 0, horizontalFOV > 0, horizontalFOV < 180,
-              sensor.width > 0, sensor.height > 0, viewport.width > 0, viewport.height > 0,
-              maximumZoom > 1 else { return 1 }
-        let width = rotated ? sensor.height : sensor.width
-        let height = rotated ? sensor.width : sensor.height
-        let projectedWidth = sensor.width * max(viewport.width / width, viewport.height / height)
-        let guideLength = max(CardOutline.guide(in: viewport, portrait: false).width,
-                              CardOutline.guide(in: viewport, portrait: true).height)
-        // Keep a standard 85.6 mm card within the guide at least 15% beyond near focus.
-        let fieldWidth = 2 * CGFloat(minimumFocusMM) * 1.15 * tan(horizontalFOV * .pi / 360)
-        let zoom = fieldWidth / 85.6 * (guideLength * 0.88 / projectedWidth)
-        return min(max(1, zoom), maximumZoom, 3)
+    /// Invert the preview layer's aspect-fill transform. Vision and the edge
+    /// detector both use top-left coordinates, including in rotated photos.
+    static func guide(image: CGSize, viewport: CGSize, portrait: Bool) -> CGRect {
+        let scale = max(viewport.width / image.width, viewport.height / image.height)
+        let guide = CardOutline.guide(in: viewport, portrait: portrait)
+        return CGRect(x: (image.width - guide.width / scale) / 2,
+                      y: (image.height - guide.height / scale) / 2,
+                      width: guide.width / scale, height: guide.height / scale)
+    }
+
+    static func zoom(_ requested: CGFloat, minimum: CGFloat, maximum: CGFloat, wide: CGFloat) -> CGFloat {
+        max(minimum, min(requested, maximum, wide * 3))
+    }
+
+    static func zoomOut(for card: CardOutline, viewport: CGSize, current: CGFloat, minimum: CGFloat) -> CGFloat? {
+        let guide = CardOutline.guide(in: viewport, portrait: card.portrait)
+        let fill = sqrt(card.area / (guide.width * guide.height))
+        guard fill > 1.06, current > minimum + 0.01 else { return nil }
+        return max(minimum, current * 0.94 / fill)
     }
 }
 
 enum ScanGuidance: String, Sendable, Error {
-    case align = "请将卡片正面放入框内，露出四角"
-    case center = "请将卡片移到框中央，露出四角"
-    case closer = "请将镜头靠近一些"
-    case farther = "请将镜头稍微移远"
+    case align = "对准银行卡正面即可自动识别"
     case multiple = "请只放一张银行卡"
-    case angle = "请将镜头对正卡片"
     case dark = "光线太暗，请移到明亮处"
     case glare = "卡面有反光，请避开直射光"
-    case focusing = "正在对焦，请保持稳定"
-    case blur = "卡面模糊，请稍微拉远或轻点卡面"
+    case focusing = "正在对焦"
+    case blur = "卡面模糊，请轻点卡面或稍微拉远"
     case back = "请翻到银行卡正面"
-    case hold = "保持不动，即将自动拍摄"
-    case capturing = "已拍摄，正在检查卡面"
-    case invalid = "未能读取完整卡面，请重新选择或拍摄"
+    case hold = "正在识别卡面"
+    case capturing = "正在核对卡面"
+    case invalid = "请露出银行标志和主要图案"
 }
 
 struct CardCaptureProgress: Sendable, Equatable {
@@ -125,56 +124,64 @@ struct CardCaptureProgress: Sendable, Equatable {
     var ready: Bool { guidance == .capturing }
 }
 
-/// All timestamps come from the monotonic video clock. One gate per camera session.
-/// Only explicit retry/rotation can re-arm a fired gate.
+/// Only agreement between independent video frames can open the review screen.
+/// Once a card is stable, an uncertain result ends the scan without another capture.
 struct CardCaptureGate {
-    private var anchor: CardOutline?
-    private var started: TimeInterval = 0
-    private var last: TimeInterval = 0
-    private var samples = 0
-    private(set) var fired = false
-    private var portrait = false
-
-    mutating func sample(
-        outlines: [CardOutline], viewport: CGSize, at time: TimeInterval,
-        focusStable: Bool, manual: Bool = false,
-        quality: () -> ScanGuidance?
-    ) -> CardCaptureProgress? {
-        guard !fired else { return nil }
-        guard let card = outlines.first else { return reset(.align) }
-        guard outlines.count == 1 else { return reset(.multiple) }
-        guard (1.40...1.80).contains(card.aspect) else { return reset(.angle) }
-        portrait = card.portrait
-        let frame = CardOutline.guide(in: viewport, portrait: portrait)
-        guard frame.width > 0, frame.height > 0 else { return reset(.align) }
-        let areaFraction = card.area / (frame.width * frame.height)
-        guard areaFraction <= 0.95 else { return reset(.farther) }
-        guard abs(card.center.x - frame.midX) <= frame.width * 0.08,
-              abs(card.center.y - frame.midY) <= frame.height * 0.08,
-              card.corners.allSatisfy({ frame.contains($0) }) else { return reset(.center) }
-        guard focusStable else { return reset(.focusing) }
-        if let issue = quality() { return reset(issue) }
-        guard areaFraction >= 0.36 else { return reset(.closer) }
-
-        let threshold = min(frame.width, frame.height) * 0.02
-        if let anchor, time > last, time - last <= 0.25,
-           card.displacement(from: anchor) < threshold {
-            samples += 1
-        } else {
-            anchor = card
-            started = time
-            samples = 1
-        }
-        last = time
-        let progress = min(1, (time - started) / 0.5, Double(samples) / 5)
-        fired = manual || progress >= 1
-        return CardCaptureProgress(guidance: fired ? .capturing : .hold,
-                                   fraction: fired ? 1 : progress, portrait: portrait)
+    enum Decision: Equatable {
+        case scanning(CardCaptureProgress)
+        case review
+        case unmatched
     }
 
-    private mutating func reset(_ guidance: ScanGuidance) -> CardCaptureProgress {
-        anchor = nil
-        samples = 0
-        return CardCaptureProgress(guidance: guidance, portrait: portrait)
+    static func canReview(_ match: CardArtMatch) -> Bool {
+        !match.choices.isEmpty && match.similarity >= CardIndex.minimumSimilarity
+    }
+
+    private var previousID: String?
+    private var previousStrong = false
+    private var consistentFrames = 0
+    private var reviewableFrames = 0
+    private var last = -Double.infinity
+    private var anchor: CardOutline?
+    private var stableFrames = 0
+    private var stableSince = 0.0
+
+    mutating func sample(_ match: CardArtMatch, at time: TimeInterval,
+                         card: CardOutline?, detected: Bool, viewport: CGSize) -> Decision {
+        if time <= last || time - last > 1.2 { self = Self() }
+        last = time
+        let portrait = card?.portrait ?? false
+        let guide = CardOutline.guide(in: viewport, portrait: portrait)
+        if let card {
+            if let anchor, card.displacement(from: anchor) < min(guide.width, guide.height) * 0.05 {
+                stableFrames += 1
+            } else {
+                anchor = card
+                stableFrames = 1
+                stableSince = time
+            }
+        } else {
+            anchor = nil
+            stableFrames = 0
+        }
+
+        // Agreement replaces the need for a visible border. A weak frame
+        // never contributes to the streak of reviewable observations.
+        let id = match.choices.first?.artworkID
+        let repeated = id != nil && id == previousID
+        let reviewable = Self.canReview(match)
+        let strong = reviewable && (card != nil || match.similarity >= 0.75)
+        consistentFrames = id == nil ? 0 : (repeated ? consistentFrames + 1 : 1)
+        reviewableFrames = reviewable ? (repeated ? reviewableFrames + 1 : 1) : 0
+        if (repeated && strong && previousStrong) || reviewableFrames >= 3 { return .review }
+
+        previousID = id
+        previousStrong = strong
+        if consistentFrames >= 4 || (stableFrames >= 4 && time - stableSince >= 0.8) {
+            return .unmatched
+        }
+        let guidance: ScanGuidance = reviewable || detected ? .hold : .align
+        let progress = max(strong ? 0.5 : 0, Double(reviewableFrames) / 3)
+        return .scanning(CardCaptureProgress(guidance: guidance, fraction: progress, portrait: portrait))
     }
 }

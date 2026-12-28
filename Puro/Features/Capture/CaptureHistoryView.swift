@@ -55,31 +55,30 @@ struct CaptureHistoryView: View {
             Image(systemName: entry.purpose.symbol)
                 .frame(width: 26, height: 26)
             VStack(alignment: .leading, spacing: 5) {
-                HStack {
-                    Text(entry.merchant.isEmpty ? entry.purpose.label : entry.merchant)
-                        .font(.headline).lineLimit(1)
-                    Spacer()
-                    Text(CaptureMoney.format(entry.amountCents))
-                        .monospacedDigit().strikethrough(entry.isVoided)
-                }
+                ValueRow(
+                    label: Text(entry.merchant.isEmpty ? entry.purpose.label : entry.merchant)
+                        .appFont(.listTitle),
+                    value: AmountLabel(text: CaptureMoney.format(entry.amountCents), style: .row)
+                        .strikethrough(entry.isVoided)
+                )
                 HStack {
                     Text(entry.occurredAt, format: .dateTime.year().month().day().hour().minute())
                     Text(entry.channel.label)
                     if !entry.expenseCategoryRaw.isEmpty { Text(entry.expenseCategoryRaw) }
                 }
-                .font(.caption).foregroundStyle(.secondary)
-                if !entry.note.isEmpty { Text(entry.note).font(.footnote).lineLimit(2) }
+                .appFont(.caption).foregroundStyle(.secondary)
+                if !entry.note.isEmpty { Text(entry.note).appFont(.footnote).lineLimit(2) }
                 if entry.isVoided {
-                    Text("已撤销").font(.footnote)
+                    Text("已撤销").appFont(.footnote)
                 } else if entry.pending || entry.multipleSources {
                     Text(entry.multipleSources ? "组合付款 · 只记消费" : "只记消费 · 待匹配账户")
-                        .font(.footnote).foregroundStyle(.orange)
+                        .appFont(.footnote).foregroundStyle(.orange)
                 } else {
-                    Text(accountSummary(entry)).font(.footnote).foregroundStyle(.secondary)
+                    Text(accountSummary(entry)).appFont(.footnote).foregroundStyle(.secondary)
                 }
                 if entry.purpose == .advance && !entry.isVoided {
                     Text("本人消费 \(CaptureMoney.format(entry.expenseCents)) · 应收 \(CaptureMoney.format(entry.amountCents - entry.expenseCents))")
-                        .font(.footnote).monospacedDigit()
+                        .appNumber(.secondary)
                 }
             }
         }
@@ -114,7 +113,7 @@ struct CaptureBindingsView: View {
             Section {
                 ForEach(current) { binding in
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(binding.key).font(.headline)
+                        Text(binding.key).appFont(.listTitle)
                         let account = accounts.first { $0.id == binding.accountID && !$0.isArchived }
                         Text(account?.name ?? "账户不可用").foregroundStyle(.secondary)
                         Button("解除关联", role: .destructive) {

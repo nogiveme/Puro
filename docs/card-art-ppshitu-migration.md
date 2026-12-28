@@ -38,14 +38,17 @@ flowchart TB
       S --> U[R2 清单与资源]
     end
     subgraph app["新 iPhone 客户端"]
-      A[相机或相册] --> B[保留四角检测与矫正]
-      B --> C[整图缩放至 224 × 224 · 双方向]
+      A[预览或手动拍摄] --> B[只截取当前取景框]
+      B --> C[缩放至 224 × 224 · 双方向]
+      AA[相册] --> AB[选择单个卡面区域] --> C
       C --> D[PP-LCNetV2 · Core ML]
       D --> E[512 维归一化向量]
       E --> F[全库点积 · 按卡面合并]
       K[核验版本与签名 · 装载完整索引] --> F
       F --> H[同卡种候选 · 按设计去重]
-      H --> I[用户确认前三名或手动纠正]
+      H --> J{是否达到核对条件}
+      J -->|是| I[用户核对最多三张卡面]
+      J -->|否| L[重新拍摄或手动查找]
     end
     N -->|模型随 App 发布| D
     T --> K
@@ -56,7 +59,10 @@ flowchart TB
 
 ## 模型和匹配规则
 
-- 继续用 Vision 检测四角并矫正透视，跳过 PP-ShiTu 的通用目标检测器。模型采用 PP-LCNetV2 base 检索特征。Paddle 原始下载地址在本次环境中不可用，采用 [DEEPX 模型说明](https://github.com/DEEPX-AI/dx-modelzoo/blob/e5ecaf0909839a5182be3b40815c7b6794ca05c7/src/dx_modelzoo/models/cv/visual_place_recognition/pp-shitu/pp-shituv2-feature-extraction_224x224.yaml) 中指向 `general_PPLCNetV2_base_pretrained_v1.0_infer` 的 ONNX 导出。转换记录和许可见 [PP-ShiTuV2-License.txt](../Puro/PP-ShiTuV2-License.txt)。未与原始 Paddle 权重直接对照，正式分发前需复核来源和授权。
+- 相机按可见取景框裁切。矩形与边缘检测辅助判断横竖方向、变焦和稳定性，缺角仍能匹配。相册在编码前选一个区域，有可靠四角时可矫正，否则使用完整卡图或中心框。每帧只检索一个区域，不根据检索结果再裁切或自动拍照。
+- [CardCaptureGate](../Puro/Features/CardScanner/CardCaptureGate.swift) 要求手动拍摄或相册的同类首选至少为 0.50。实时预览需要连续两帧同款并达到 0.50，未定位边界时两帧门槛为 0.75，连续三帧同款且均达到 0.50 也可核对。稳定卡面持续至少四帧且满 0.8 秒仍不可信，进入重新拍摄或手动查找。无卡面且无候选的空镜头继续取景。以上为初始经验值。
+- 模型加载时使用固定合成像素与 ONNX 参考向量自检。默认计算配置未通过时，仅对合成输入验证 CPU 配置。余弦必须达到 0.999，两种配置都失败则提示模型不可用。该检查不包含相机取景、颜色转换或图库检索。
+- 模型采用 PP-LCNetV2 base 检索特征。Paddle 原始下载地址在本次环境中不可用，采用 [DEEPX 模型说明](https://github.com/DEEPX-AI/dx-modelzoo/blob/e5ecaf0909839a5182be3b40815c7b6794ca05c7/src/dx_modelzoo/models/cv/visual_place_recognition/pp-shitu/pp-shituv2-feature-extraction_224x224.yaml) 中指向 `general_PPLCNetV2_base_pretrained_v1.0_infer` 的 ONNX 导出。转换记录和许可见 [PP-ShiTuV2-License.txt](../Puro/PP-ShiTuV2-License.txt)。未与原始 Paddle 权重直接对照，正式分发前需复核来源和授权。
 - [CardPixels](../Puro/Services/CardArt/CardPixels.swift) 将竖卡顺时针转正，用双线性插值把整张卡缩放到 224×224，不裁角。224 是该导出模型的固定输入尺寸。[Paddle 配置](https://github.com/PaddlePaddle/PaddleClas/blob/release/2.6/deploy/configs/inference_general.yaml) 和两端使用的预处理都应在换模型时复核。Core ML 的 `pixels` 为 Float32、NHWC、RGB、0～255。模型内除以 255，按均值 (0.485, 0.456, 0.406) 和标准差 (0.229, 0.224, 0.225) 做一次标准化。
 - [CardArtStore](../Puro/Services/CardArt/CardArtStore.swift) 将正向及旋转 180° 的图分别编码，读取 512 维 `embedding` 并 L2 归一化。[CardIndex](../Puro/Services/CardArt/CardIndex.swift) 加载时把小端 FP16 向量转为 Float32 并重新归一化。每次查询每个方向约 198 万次乘加，使用 Accelerate 全库点积计算精确余弦相似度，避免近似检索额外漏召回。
 - 每个卡面取两个方向的最高分，同分按目录顺序。最低候选分暂设 0.50，只展示所选卡种中最多三个不同卡面，共用卡面的产品由用户核对。若全库第一名属于另一卡种，提示冲突并取消默认选择。无同种候选时提示核对卡种或手动查找。分数未经实拍校准，不显示概率。所有结果都需确认，移除旧自动确认和只供其使用的区域摘要。

@@ -9,14 +9,14 @@ struct BusinessPanel<Content: View>: View {
         VStack(alignment: .leading, spacing: 8) {
             if !title.isEmpty {
                 Text(title)
-                    .appFont(13, weight: .medium)
+                    .appFont(.footnote)
                     .foregroundStyle(Color.appSecondaryText)
                     .padding(.leading, 5)
             }
             VStack(spacing: 0) {
                 content()
             }
-            .appFont(16)
+            .appFont(.body)
             .foregroundStyle(Color.appPrimaryText)
             .padding(.horizontal, 16)
             .appCardStyle(radius: 18)
@@ -33,7 +33,7 @@ struct BusinessRow<Content: View>: View {
         HStack(spacing: 12) {
             if !symbol.isEmpty {
                 Image(systemName: symbol)
-                    .font(.system(size: 17))
+                    .appSymbol(.toolbar)
                     .frame(width: 34, height: 34)
                     .background(Color.appBackground, in: RoundedRectangle(cornerRadius: 11))
                     .accessibilityHidden(true)
@@ -75,7 +75,7 @@ struct BusinessAmountField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             if large {
-                Text(title).appFont(14).foregroundStyle(Color.appSecondaryText)
+                Text(title).appFont(.subheadline).foregroundStyle(Color.appSecondaryText)
                 amount
             } else {
                 BusinessRow(title: title) { amount }
@@ -95,7 +95,7 @@ struct BusinessAmountField: View {
                 .keyboardType(.decimalPad)
                 .accessibilityLabel("\(title)，人民币")
         }
-        .appNumber(large ? 36 : 16, weight: large ? .semibold : .medium)
+        .appNumber(large ? .hero : .row)
         .foregroundStyle(Color.appPrimaryText)
         .privacySensitive()
     }
@@ -155,7 +155,7 @@ struct BusinessCashPicker: View {
                         .foregroundStyle(Color.appSecondaryText)
                 }
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 12))
+                    .appSymbol(.disclosure)
                     .foregroundStyle(Color.appTertiaryText)
             }
         }
@@ -176,7 +176,7 @@ struct BusinessPrimaryButton: View {
                 if !symbol.isEmpty { Image(systemName: symbol) }
                 Text(title)
             }
-            .appFont(16, weight: .semibold)
+            .appFont(.primaryButton)
             .foregroundStyle(onAccent)
             .frame(maxWidth: .infinity, minHeight: 52)
             .background(accent, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -198,7 +198,7 @@ struct BusinessToolbar: ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
             Button { dismiss() } label: {
                 Text("取消")
-                    .appFont(15)
+                    .appFont(.subheadline)
                     .padding(.horizontal, 14)
                     .frame(minHeight: 35)
                     .foregroundStyle(Color.appPrimaryText)
@@ -209,7 +209,7 @@ struct BusinessToolbar: ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
             Button(action: save) {
                 Text("保存")
-                    .appFont(15, weight: .medium)
+                    .appFont(.sectionTitle)
                     .padding(.horizontal, 14)
                     .frame(minHeight: 35)
                     .foregroundStyle(onAccent)
@@ -225,7 +225,7 @@ struct BusinessSymbol: View {
 
     var body: some View {
         Image(systemName: symbol)
-            .font(.system(size: 34, weight: .regular))
+            .appSymbol(.placeholder)
             .frame(width: 74, height: 74)
             .foregroundStyle(Color.appPrimaryText)
             .background(Color.appCard, in: RoundedRectangle(cornerRadius: 20, style: .continuous))

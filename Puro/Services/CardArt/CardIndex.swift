@@ -27,7 +27,8 @@ struct CardArtChoice: Codable, Sendable, Identifiable, Hashable {
 struct CardArtMatch: Sendable {
     let kindConflict: Bool
     let choices: [CardArtChoice]
-    static let none = CardArtMatch(kindConflict: false, choices: [])
+    let similarity: Float
+    static let none = CardArtMatch(kindConflict: false, choices: [], similarity: 0)
 }
 
 enum CardArtFailure: LocalizedError {
@@ -38,7 +39,7 @@ enum CardArtFailure: LocalizedError {
         case .incompatible: "该卡库与当前识别模型不兼容，请使用配套版本"
         case .missingArt: "当前卡库中没有此卡面"
         case .model: "暂时无法加载识别模型，仍可手动查找"
-        case .picture: "卡面不够清晰，请将银行卡正面完整放入框内"
+        case .picture: "卡面不够清晰，请露出银行标志和主要图案"
         case .wrongKind(let kind): "此处仅支持\(kind.rawValue)，请核对卡片类型或手动查找。"
         }
     }
@@ -160,10 +161,10 @@ struct CardIndex: Sendable {
             }
         }
         guard let top else { return .none }
-        guard !candidates.isEmpty else { throw CardArtFailure.wrongKind(kind) }
-        return CardArtMatch(kindConflict: top != candidates.first, choices: candidates.flatMap {
+        guard let first = candidates.first else { throw CardArtFailure.wrongKind(kind) }
+        return CardArtMatch(kindConflict: top != first, choices: candidates.flatMap {
             groups[$0].choices.filter(kind.includes)
-        })
+        }, similarity: best[first])
     }
 
     private func similarities(_ query: [Float]) -> [Float] {
