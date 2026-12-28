@@ -7,7 +7,6 @@ struct CSVReviewView: View {
 
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
-    @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
     @State private var error: String?
 
     var body: some View {
@@ -46,7 +45,7 @@ struct CSVReviewView: View {
                             let row = preview.accounts[index]
                             let category = row.customCategoryName.isEmpty ? row.category.title : row.customCategoryName
                             VStack(alignment: .leading) {
-                                LabeledContent(row.name, value: amountsHidden ? "••••" : MoneyFormat.currency(row.balance))
+                                LabeledContent(row.name) { Text(MoneyFormat.currency(row.balance)).privateAmount() }
                                 Text([category, row.investmentAccountName, row.groupName, row.isArchived ? "已归档" : ""]
                                     .filter { !$0.isEmpty }.joined(separator: " · "))
                                     .appFont(.footnote).foregroundStyle(Color.appSecondaryText)

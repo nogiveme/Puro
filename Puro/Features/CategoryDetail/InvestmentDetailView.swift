@@ -57,7 +57,7 @@ struct InvestmentDetailView: View {
         .navigationBarBackButtonHidden(true)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                NavigationBackButton(label: "投资")
+                NavigationBackButton(label: "投资理财")
             }
             ToolbarItem(placement: .topBarTrailing) {
                 if let account {
@@ -100,12 +100,16 @@ struct InvestmentDetailView: View {
                     .appFont(.footnote).foregroundStyle(Color.appSecondaryText)
             }
             if let quote = quoteStore.quote(for: account) {
-                Text("现价 \(money.unitPrice(quote.price, isFund: account.subType == .fund))")
-                    .appNumber(.secondary)
-                    .foregroundStyle(Color.appSecondaryText)
+                HStack(spacing: 4) {
+                    Text("现价")
+                    Text(money.unitPrice(quote.price, isFund: account.subType == .fund))
+                        .privateAmount(width: 64, alignment: .leading)
+                }
+                .appNumber(.secondary)
+                .foregroundStyle(Color.appSecondaryText)
             }
             if let points = quoteStore.quote(for: account)?.sparkline, points.count > 1 {
-                SparklineView(points: points, color: tint, size: CGSize(width: 200, height: 56))
+                SparklineView(points: points, color: amountsHidden ? .appSecondaryText : tint, size: CGSize(width: 200, height: 56))
                     .padding(.top, 4)
             }
         }
@@ -147,11 +151,12 @@ struct InvestmentDetailView: View {
             Text(title)
                 .appFont(.footnote)
                 .foregroundStyle(Color.appSecondaryText)
-            Text(amountsHidden ? "••••" : value)
+            Text(value)
                 .appNumber(.subtotal)
                 .foregroundStyle(tint)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
+                .privateAmount(width: 64, alignment: .leading)
         }
     }
 
@@ -162,13 +167,10 @@ struct InvestmentDetailView: View {
             }
             let costPrice = account.costBasis / account.shares
             let currentPrice = account.balance / account.shares
-            let profitRatio = account.costBasis > 0
-                ? account.profitLoss / account.costBasis * 100
-                : 0
             return [
                 ("成本单价", account.hasKnownCost ? money.unitPrice(costPrice, isFund: account.subType == .fund) : "待补"),
                 ("当前单价", money.unitPrice(currentPrice, isFund: account.subType == .fund)),
-                ("盈亏比例", account.hasKnownCost && account.costBasis > 0 ? MoneyFormat.percent(profitRatio) : "—"),
+                ("盈亏比例", MoneyFormat.holdingReturn(account.holdingReturnPercent)),
                 ("当前市值", money.formatted(account.balance)),
             ]
         }()
@@ -180,7 +182,8 @@ struct InvestmentDetailView: View {
                         label: Text(rows[index].0)
                             .appFont(.subheadline)
                             .foregroundStyle(Color.appSecondaryText),
-                        value: Text(amountsHidden ? "••••" : rows[index].1)
+                        value: Text(rows[index].1)
+                            .privateAmount()
                             .appNumber(.subtotal)
                             .foregroundStyle(Color.appPrimaryText)
                     )

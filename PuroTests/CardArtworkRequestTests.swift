@@ -38,7 +38,7 @@ final class CardArtworkRequestTests: XCTestCase {
     }
 
     @MainActor
-    func testCollapsedCardNeverDownloadsDisplayImage() async {
+    func testCatalogThumbnailNeverDownloadsDisplayImage() async {
         let request = CardImageRequest(id: "card", thumbnail: true, revision: 1)
         let normal = await render(request)
         XCTAssertEqual(normal.loads, [.thumbnail])

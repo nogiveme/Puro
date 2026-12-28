@@ -81,6 +81,8 @@ struct PaymentConfirmation: Hashable {
 }
 
 struct PaymentConfirmationView: View {
+    @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
+    @State private var revealForReview = false
     let plan: PaymentConfirmation
     let onCommitted: () -> Void
 
@@ -113,12 +115,17 @@ struct PaymentConfirmationView: View {
                         HStack {
                             Text(row.name).appFont(.listTitle)
                             Spacer()
-                            Text(row.change == 0 ? "不变" : CaptureMoney.format(row.change, signed: true))
+                            Text(row.change == 0 ? "不变" : CaptureMoney.format(row.change, signed: true)).privateAmount()
                         }
                         let before = CaptureMoney.format(row.before)
                         let after = CaptureMoney.format(row.before + row.change)
-                        Text("\(row.category.title)  \(before) → \(after)")
-                            .appFont(.subheadline).foregroundStyle(.secondary)
+                        HStack(spacing: 4) {
+                            Text(row.category.title)
+                            Text(before).privateAmount(width: 64)
+                            Text("→")
+                            Text(after).privateAmount(width: 64)
+                        }
+                        .appFont(.subheadline).foregroundStyle(.secondary)
                         if plan.request.matches[row.id] != nil {
                             Text("已关联原流水").appFont(.caption)
                         } else if plan.request.covered.contains(row.id) {
@@ -139,18 +146,35 @@ struct PaymentConfirmationView: View {
                 }
             }
             Section {
-                LabeledContent(plan.expense < 0 ? "冲减消费" : "本人消费",
-                               value: CaptureMoney.format(abs(plan.expense)))
+                LabeledContent(plan.expense < 0 ? "冲减消费" : "本人消费") {
+                    Text(CaptureMoney.format(abs(plan.expense))).privateAmount()
+                }
                 if !plan.request.expenseCategory.isEmpty && plan.expense > 0 {
                     LabeledContent("消费分类", value: plan.request.expenseCategory)
                 }
-                LabeledContent("净资产变化", value: CaptureMoney.format(plan.netChange, signed: true))
+                LabeledContent("净资产变化") {
+                    Text(CaptureMoney.format(plan.netChange, signed: true)).privateAmount()
+                }
             } footer: {
                 if plan.request.entryID != nil {
                     Text("保存后替换原单。本人消费显示更正后的金额，净资产只显示本次变化。")
                 }
             }
             .monospacedDigit()
+        }
+        .environment(\.reviewingAmounts, revealForReview && phase == .active)
+        .onChange(of: phase) { _, value in
+            if value != .active { revealForReview = false }
+        }
+        .toolbar {
+            if amountsHidden {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { revealForReview.toggle() } label: {
+                        Image(systemName: revealForReview ? "eye" : "eye.slash")
+                    }
+                    .accessibilityLabel(revealForReview ? "隐藏金额" : "本次显示金额")
+                }
+            }
         }
         .navigationTitle("确认记账")
         .navigationBarTitleDisplayMode(.inline)

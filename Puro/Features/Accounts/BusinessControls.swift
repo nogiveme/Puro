@@ -93,6 +93,7 @@ struct BusinessAmountField: View {
             TextField(optional ? "选填" : "0.00", text: $text)
                 .multilineTextAlignment(large ? .leading : .trailing)
                 .keyboardType(.decimalPad)
+                .privateAmountField(text, alignment: large ? .leading : .trailing)
                 .accessibilityLabel("\(title)，人民币")
         }
         .appNumber(large ? .hero : .row)

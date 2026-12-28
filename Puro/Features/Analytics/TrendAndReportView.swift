@@ -104,10 +104,11 @@ struct TrendAndReportView: View {
     private var hero: some View {
         VStack(spacing: 8) {
             AmountText(value: latestNetWorth, style: .hero, hidden: amountsHidden)
-            if points.count > 1 && !amountsHidden {
+            if points.count > 1 {
                 ChangeChip(
-                    text: money.change(rangeChange, percent: rangeChangePercent),
-                    tint: ChangePalette.tint(for: rangeChange, redUpGreenDown: redUpGreenDown)
+                    text: money.formatted(rangeChange, signed: true),
+                    tint: ChangePalette.tint(for: rangeChange, redUpGreenDown: redUpGreenDown),
+                    percent: MoneyFormat.percent(rangeChangePercent)
                 )
             }
         }
@@ -175,6 +176,7 @@ struct TrendAndReportView: View {
                         }
                     }
                 }
+                .accessibilityHidden(amountsHidden)
                 .chartPlotStyle { plot in plot.clipped() }
                 .chartXSelection(value: $selectedDate)
                 .chartYScale(domain: yDomain)
@@ -212,7 +214,7 @@ struct TrendAndReportView: View {
         HStack(spacing: 4) {
             Text(MoneyFormat.monthDay(point.day))
             Text("·")
-            Text(amountsHidden ? "\(money.currency.symbol)••••" : money.formatted(point.netWorth))
+            Text(money.formatted(point.netWorth)).privateAmount(width: 66)
         }
         .appNumber(.secondary)
         .foregroundStyle(Color.appPrimaryText)
@@ -282,10 +284,11 @@ struct TrendAndReportView: View {
             Text(title)
                 .appFont(.footnote)
                 .foregroundStyle(Color.appSecondaryText)
-            Text(amountsHidden ? "••••••" : value)
+            Text(value)
                 .appNumber(.row)
                 .foregroundStyle(tint)
                 .fixedSize(horizontal: false, vertical: true)
+                .privateAmount(alignment: .leading)
         }
     }
 
@@ -294,10 +297,11 @@ struct TrendAndReportView: View {
             Text(title)
                 .appFont(.footnote)
                 .foregroundStyle(Color.appSecondaryText)
-            Text(amountsHidden ? "••••" : value)
+            Text(value)
                 .appNumber(.row)
                 .foregroundStyle(tint)
                 .fixedSize(horizontal: false, vertical: true)
+                .privateAmount(alignment: .leading)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)

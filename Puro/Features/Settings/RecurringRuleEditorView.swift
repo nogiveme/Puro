@@ -112,6 +112,7 @@ struct RecurringRuleEditorView: View {
                     TextField("0", text: $amountText)
                         .accessibilityLabel("金额，人民币")
                         .keyboardType(.decimalPad)
+                        .privateAmountField(amountText)
                         .appNumber(.row)
                         .foregroundStyle(Color.appPrimaryText)
                 }

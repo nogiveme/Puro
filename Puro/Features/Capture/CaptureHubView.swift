@@ -180,6 +180,7 @@ struct CaptureHubView: View {
                     } else { review = .payment(draft.id) }
                 } label: {
                     CaptureDraftRow(draft: draft, selected: selection.contains(draft.id))
+                        .environment(\.reviewingAmounts, reveal && phase == .active)
                 }
                 .swipeActions {
                     Button("删除", role: .destructive) { Task { await discard([draft.id]) } }
@@ -300,7 +301,7 @@ private struct CaptureDraftRow: View {
                 Image(systemName: "receipt")
                 Text(payment.merchant.isEmpty ? payment.purpose.label : payment.merchant)
                     .lineLimit(1)
-                Text(CaptureMoney.format(payment.amountCents)).appNumber(.row)
+                Text(CaptureMoney.format(payment.amountCents)).appNumber(.row).privateAmount(width: 62)
             }
             Spacer()
             Text(draft.createdAt, format: .dateTime.hour().minute()).appFont(.caption).foregroundStyle(.secondary)

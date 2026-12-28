@@ -15,7 +15,7 @@ struct CategoryShare: Identifiable, Sendable {
     var paletteIndex: Int = 0
 
     var id: String { customCategoryID.map(GroupScope.customKey) ?? category.rawValue }
-    var title: String { customTitle ?? category.title }
+    var title: String { customTitle ?? category.overviewTitle }
     var colors: AssetColors { customCategoryID == nil ? category.colors : .portfolio(at: paletteIndex) }
     var route: Route { customCategoryID.map(Route.customCategory) ?? .category(category) }
 }

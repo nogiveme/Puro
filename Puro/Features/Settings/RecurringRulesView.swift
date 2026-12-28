@@ -3,6 +3,7 @@ import SwiftData
 
 /// 自动记账规则列表：查看、启停、新建/编辑、删除与手动补记。
 struct RecurringRulesView: View {
+    @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
     @Environment(\.displayCurrency) private var money
     @Environment(\.modelContext) private var context
     @Environment(\.appAccent) private var accent
@@ -130,7 +131,8 @@ struct RecurringRulesView: View {
             Button("稍后核对", role: .cancel) {}
         } message: {
             if let rule = reviewTarget, let date = reviewDate {
-                Text("\(rule.title) · \(MoneyFormat.monthDay(date)) · \(rule.accountName) · \(money.formatted(rule.amount, signed: true))。同日已有同额付款，尚未执行本期规则。")
+                let amount = amountsHidden ? "金额已隐藏" : money.formatted(rule.amount, signed: true)
+                Text("\(rule.title) · \(MoneyFormat.monthDay(date)) · \(rule.accountName) · \(amount)。同日已有同额付款，尚未执行本期规则。")
             }
         }
         .confirmationDialog(
@@ -147,7 +149,7 @@ struct RecurringRulesView: View {
     }
 
     private func row(_ rule: RecurringRule) -> some View {
-        let tint = rule.amount >= 0 ? Color.appPositive : Color.appNegative
+        let tint = amountsHidden ? Color.appSecondaryText : (rule.amount >= 0 ? .appPositive : .appNegative)
         let account = RecurringEngine.targetAccount(for: rule, in: accounts)
         return HStack(spacing: 12) {
             Button {

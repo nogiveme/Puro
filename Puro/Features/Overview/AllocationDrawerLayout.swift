@@ -51,11 +51,19 @@ struct AllocationDrawerLayout {
     }
 
     struct Snap {
-        private static let spring = Spring(duration: 0.36, bounce: 0.06)
+        private static let duration = 0.36
+        private static let bounce = 0.06
+        private static let spring = Spring(duration: duration, bounce: bounce)
         let from: CGFloat
         let to: CGFloat
         let velocity: CGFloat
         let start: TimeInterval
+
+        var animation: Animation {
+            let distance = to - from
+            let speed = abs(distance) > 1 ? Double(velocity / distance) : 0
+            return .interpolatingSpring(duration: Self.duration, bounce: Self.bounce, initialVelocity: speed)
+        }
 
         func position(at time: TimeInterval) -> CGFloat {
             let elapsed = max(0, time - start)

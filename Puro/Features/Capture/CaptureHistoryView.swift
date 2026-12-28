@@ -2,9 +2,10 @@ import SwiftUI
 import SwiftData
 
 extension CaptureEntry {
-    var summaryLabel: String {
+    func summaryLabel(hidden: Bool) -> String {
         let time = occurredAt.formatted(.dateTime.month().day().hour().minute())
         let title = merchant.isEmpty ? purpose.label : merchant
+        if hidden { return "\(time) · \(title)" }
         return "\(time) · \(title) · \(CaptureMoney.format(amountCents))"
     }
 }
@@ -74,27 +75,31 @@ struct CaptureHistoryView: View {
                     Text(entry.multipleSources ? "组合付款 · 只记消费" : "只记消费 · 待匹配账户")
                         .appFont(.footnote).foregroundStyle(.orange)
                 } else {
-                    Text(accountSummary(entry)).appFont(.footnote).foregroundStyle(.secondary)
+                    Text(entry.purpose.label).appFont(.footnote).foregroundStyle(.secondary)
+                    if entry.outside {
+                        Text("账外账户 · 只记消费").appFont(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        ForEach(postings.filter { $0.entryID == entry.id && $0.reversedAt == nil }) { posting in
+                            let suffix = posting.matchedRecordID != nil ? "（原流水）" : posting.appliedCents == 0 ? "（已包含）" : ""
+                            HStack {
+                                Text(posting.accountName + suffix)
+                                Text(CaptureMoney.format(posting.deltaCents, signed: true)).privateAmount(width: 64)
+                            }
+                            .appFont(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
                 }
                 if entry.purpose == .advance && !entry.isVoided {
-                    Text("本人消费 \(CaptureMoney.format(entry.expenseCents)) · 应收 \(CaptureMoney.format(entry.amountCents - entry.expenseCents))")
-                        .appNumber(.secondary)
+                    VStack(alignment: .leading) {
+                        LabeledContent("本人消费") { Text(CaptureMoney.format(entry.expenseCents)).privateAmount() }
+                        LabeledContent("应收") { Text(CaptureMoney.format(entry.amountCents - entry.expenseCents)).privateAmount() }
+                    }
+                    .appNumber(.secondary)
                 }
             }
         }
         .opacity(entry.isVoided ? 0.6 : 1)
         .contentShape(Rectangle())
-    }
-
-    private func accountSummary(_ entry: CaptureEntry) -> String {
-        if entry.outside { return "账外账户 · 只记消费" }
-        let active = postings.filter { $0.entryID == entry.id && $0.reversedAt == nil }
-        let names = active.map { posting -> String in
-            let amount = CaptureMoney.format(posting.deltaCents, signed: true)
-            let label = posting.matchedRecordID != nil ? "（原流水）" : posting.appliedCents == 0 ? "（已包含）" : ""
-            return "\(posting.accountName) \(amount)\(label)"
-        }
-        return ([entry.purpose.label] + names).joined(separator: " · ")
     }
 }
 

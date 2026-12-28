@@ -67,6 +67,7 @@ struct HoldingsReviewView: View {
                 preview = nil
                 onCommitted()
             }
+            .environment(\.reviewingAmounts, revealed && phase == .active)
         }
     }
 
@@ -331,7 +332,9 @@ private struct HoldingsDiff: View {
         Section {
             LabeledContent("投资账户", value: plan.title)
             LabeledContent("持仓时点", value: plan.observedAt.formatted(date: .numeric, time: .shortened))
-            LabeledContent("净资产变化", value: MoneyFormat.currency(plan.delta, signed: true, decimals: true))
+            LabeledContent("净资产变化") {
+                Text(MoneyFormat.currency(plan.delta, signed: true, decimals: true)).privateAmount()
+            }
             if !plan.newerPrices.isEmpty {
                 Text("已用较新的行情重新估值 · " + plan.newerPrices.joined(separator: "、"))
                     .appFont(.footnote)
@@ -351,14 +354,30 @@ private struct HoldingsDiff: View {
                     if let old = change.before, old.name != item.name {
                         Text("原条目 · \(old.name)").foregroundStyle(.secondary)
                     }
-                    Text((change.before.map { MoneyFormat.currency($0.balance, decimals: true) } ?? "新增") +
-                         " → " + MoneyFormat.currency(item.balance, decimals: true))
-                        .appNumber(.row)
+                    HStack(spacing: 5) {
+                        if let old = change.before {
+                            Text(MoneyFormat.currency(old.balance, decimals: true)).privateAmount()
+                        } else {
+                            Text("新增")
+                        }
+                        Text("→")
+                        Text(MoneyFormat.currency(item.balance, decimals: true)).privateAmount()
+                    }
+                    .appNumber(.row)
                     if item.category == .investment {
                         let cost = item.status == "unknown" || (item.status.isEmpty && item.cost == 0)
                             ? "待补" : MoneyFormat.currency(item.cost, decimals: true)
-                        Text("持仓 \(MoneyFormat.grouped(change.before?.quantity ?? 0)) → \(MoneyFormat.grouped(item.quantity)) · 总成本\(item.status == "estimated" ? "约" : "") \(cost)")
-                            .appFont(.footnote).foregroundStyle(.secondary)
+                        HStack(spacing: 5) {
+                            Text("持仓")
+                            Text(MoneyFormat.grouped(change.before?.quantity ?? 0)).privateAmount(width: 54)
+                            Text("→")
+                            Text(MoneyFormat.grouped(item.quantity)).privateAmount(width: 54)
+                        }
+                        .appFont(.footnote).foregroundStyle(.secondary)
+                        LabeledContent(item.status == "estimated" ? "推算总成本" : "总成本") {
+                            Text(cost).privateAmount()
+                        }
+                        .appFont(.footnote).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -375,7 +394,6 @@ private struct HoldingsDiff: View {
 struct HoldingsHistoryView: View {
     @Query(sort: \HoldingsBatch.createdAt, order: .reverse) private var batches: [HoldingsBatch]
     @Environment(\.modelContext) private var context
-    @AppStorage(SettingsKey.amountsHidden) private var hidden = false
     @State private var undoID: UUID?
     @State private var error: String?
 
@@ -392,10 +410,8 @@ struct HoldingsHistoryView: View {
                             Spacer()
                             Text(batch.createdAt, style: .date)
                         }
-                        if !hidden {
-                            DisclosureGroup("查看核对明细") {
-                                HoldingsDiff(plan: plan)
-                            }
+                        DisclosureGroup("查看核对明细") {
+                            HoldingsDiff(plan: plan)
                         }
                         if batch.undoneAt == nil {
                             Button("撤销这批变动", role: .destructive) { undoID = batch.id }

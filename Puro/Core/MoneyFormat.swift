@@ -137,6 +137,12 @@ enum MoneyFormat {
         return "\(sign)\(symbol)\(magnitude)"
     }
 
+    /// 持仓预览和详情使用相同精度，成本缺失时不显示为持平。
+    static func holdingReturn(_ value: Double?) -> String {
+        guard let value, value.isFinite else { return "—" }
+        return String(format: "%+.2f%%", value)
+    }
+
     /// +0.37% / -0.38% / +8.7%
     static func percent(_ value: Double, signed: Bool = true) -> String {
         let decimals = abs(value) < 1 ? 2 : 1

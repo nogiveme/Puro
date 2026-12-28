@@ -16,6 +16,8 @@ struct QuickActionSheet: View {
     @State private var accountID: UUID?
     @State private var fromID: UUID?
     @State private var toID: UUID?
+    @Environment(\.scenePhase) private var phase
+    @State private var revealInput = false
     @State private var amountText: String = ""
     @State private var note: String = ""
     @State private var errorMessage: String?
@@ -87,6 +89,9 @@ struct QuickActionSheet: View {
         .padding(.bottom, 10)
         .background(Color.appBackground)
         .onAppear(perform: setupDefaults)
+        .onChange(of: phase) { _, value in if value != .active { revealInput = false } }
+        .onChange(of: mode) { revealInput = false }
+        .onChange(of: hidden) { revealInput = false }
     }
 
     // MARK: Account pickers
@@ -161,7 +166,7 @@ struct QuickActionSheet: View {
         let name = Text(account?.name ?? "选择账户")
             .appFont(.listTitle)
             .foregroundStyle(Color.appPrimaryText)
-        if let account, !hidden {
+        if let account {
             ValueRow(label: name, value: AmountText(value: account.balance, style: .subtotal))
         } else {
             name.frame(maxWidth: .infinity, alignment: .leading)
@@ -178,10 +183,19 @@ struct QuickActionSheet: View {
                     .foregroundStyle(Color.appPrimaryText)
                     .fixedSize()
                 AmountLabel(text: displayAmount, style: .hero)
+                    .environment(\.reviewingAmounts, revealInput)
                     .foregroundStyle(Color.appPrimaryText)
                 RoundedRectangle(cornerRadius: 1)
                     .fill(accent)
                     .frame(width: 2, height: 36)
+                if hidden {
+                    Button { revealInput.toggle() } label: {
+                        Image(systemName: revealInput ? "eye" : "eye.slash")
+                            .appSymbol(.toolbar)
+                            .frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel(revealInput ? "隐藏输入金额" : "仅显示输入金额")
+                }
             }
             ConvertedAmountHint(cny: amount)
         }
@@ -202,7 +216,7 @@ struct QuickActionSheet: View {
 
     @ViewBuilder
     private var changeSummary: some View {
-        if mode == .updateBalance, let account = selectedAccount, !hidden, !amountText.isEmpty {
+        if mode == .updateBalance, let account = selectedAccount, !amountText.isEmpty {
             let delta = amount - account.balance
             ChangeChip(
                 text: "较上次 \(money.formatted(delta, signed: true))",

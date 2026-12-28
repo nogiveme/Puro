@@ -22,6 +22,16 @@ enum AssetCategory: String, CaseIterable, Codable, Sendable, Identifiable {
         }
     }
 
+    /// 首页卡片和资产分配页使用等长的分类名称。
+    var overviewTitle: String {
+        switch self {
+        case .investment: "投资理财"
+        case .liquid, .fixed: title
+        case .receivable: "待收款项"
+        case .liability: "待还款项"
+        }
+    }
+
     var subtitle: String {
         switch self {
         case .investment: "股票 · 基金 · 理财"

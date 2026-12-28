@@ -11,12 +11,10 @@ struct BusinessEditorView: View {
     @State private var draft: BusinessDraft
     @State private var choosingFirstType: Bool
     @State private var changingType = false
-    @State private var scanner = false
-    @State private var catalog = false
     @State private var showExistingCard = false
     @State private var error: String?
     @State private var confirmArchive = false
-    @State private var linkedName: String?
+    @State private var suggestedCardName: String?
 
     init(
         category: AssetCategory, item: AssetAccount?, customCategoryID: UUID? = nil,
@@ -29,11 +27,12 @@ struct BusinessEditorView: View {
             initial.name = ObligationKind.creditCard.title
         }
         if item == nil, category == .liability, let card, card.category == .liability {
+            initial.name = card.name
             initial.counterparty = card.issuer
             initial.artworkID = card.artworkID
             initial.productID = card.productID
         }
-        _linkedName = State(initialValue: card?.name)
+        _suggestedCardName = State(initialValue: card?.name)
         _draft = State(initialValue: initial)
         _choosingFirstType = State(initialValue: category == .fixed && item == nil && customCategoryID == nil)
     }
@@ -44,7 +43,8 @@ struct BusinessEditorView: View {
     private var scope: GroupScope { GroupScope(category: draft.category, customCategoryID: draft.customCategoryID) }
     private var hasArt: Bool { item == nil ? draft.artworkID != nil : item?.artworkID != nil }
     private var title: String {
-        (draft.existing ? "编辑" : "新增") + (draft.customCategoryID == nil ? draft.category.title : "明细")
+        if !draft.existing && draft.reasonKind == .creditCard { return "新增信用卡" }
+        return (draft.existing ? "编辑" : "新增") + (draft.customCategoryID == nil ? draft.category.title : "明细")
     }
 
     var body: some View {
@@ -84,12 +84,6 @@ struct BusinessEditorView: View {
             }
             .sheet(isPresented: $showExistingCard) {
                 if let item { CardArtworkEditor(account: item) }
-            }
-            .fullScreenCover(isPresented: $scanner) {
-                CardScannerView(
-                    expectedIssuer: hasArt ? "" : draft.counterparty, kind: .credit,
-                    initialMode: catalog ? .catalog : .camera, onChoose: selectCard
-                )
             }
             .confirmationDialog("归档后不再计入净资产，历史记录保留。", isPresented: $confirmArchive, titleVisibility: .visible) {
                 Button("归档明细", role: .destructive) { archive() }
@@ -131,14 +125,21 @@ struct BusinessEditorView: View {
     }
 
     @ViewBuilder private var obligationFields: some View {
+        if debt && item == nil && draft.reasonKind == .creditCard { creditSection }
         BusinessAmountField(title: debt ? "待还金额" : "待收金额", text: $draft.balance, large: true)
             .padding(.bottom, 6)
         BusinessPanel {
-            BusinessField(title: debt ? "债权人" : "欠款人", placeholder: "姓名或单位", text: $draft.counterparty)
-                .disabled(hasArt)
+            if debt && draft.reasonKind == .creditCard {
+                BusinessField(title: "发卡机构", placeholder: "输入发卡机构", text: $draft.counterparty)
+                    .disabled(hasArt)
+            } else {
+                BusinessField(title: debt ? "债权人" : "欠款人", placeholder: "姓名或单位", text: $draft.counterparty)
+                    .disabled(hasArt)
+            }
             Divider()
             HStack(spacing: 5) {
-                BusinessField(title: "事由", placeholder: "请填写", text: $draft.name)
+                BusinessField(title: draft.reasonKind == .creditCard ? "账户名称" : "事由",
+                              placeholder: "请填写", text: $draft.name)
                 Menu {
                     ForEach(ObligationKind.options(draft.category)) { kind in
                         Button {
@@ -169,7 +170,7 @@ struct BusinessEditorView: View {
             Divider()
             BusinessField(title: "备注", placeholder: "选填", text: $draft.note)
         }
-        if debt { creditSection }
+        if debt && item != nil { creditSection }
         VStack(alignment: .leading, spacing: 8) {
             Text(draft.sendsFunds ? (debt ? "借入的本金将计入所选资金。" : "借出或垫付的本金将从所选资金扣除。")
                 : "只记录当前未结金额，不改变流动资金余额。")
@@ -246,34 +247,10 @@ struct BusinessEditorView: View {
                 }
             }
         } else {
-            BusinessPanel(title: "信用卡欠款") {
-                Button {
-                    catalog = false
-                    scanner = true
-                } label: {
-                    BusinessRow(title: linkedName ?? "拍摄信用卡", symbol: hasArt ? "creditcard" : "camera") {
-                        SettingsDisclosure(value: hasArt ? "已匹配" : "")
-                    }
-                }
-                .buttonStyle(.plain)
-                .contextMenu {
-                    Button("手动查找") { catalog = true; scanner = true }
-                }
-                if let artworkID = draft.artworkID {
-                    CardArtworkPreview(artworkID: artworkID, institution: draft.counterparty)
-                    HStack {
-                        Button("识别有误，重新选择") { catalog = true; scanner = true }
-                        Spacer()
-                        Button("移除卡面", role: .destructive) {
-                            linkedName = nil
-                            draft.artworkID = nil
-                            draft.productID = nil
-                        }
-                    }
-                    .appFont(.subheadline)
-                    .padding(.vertical, 12)
-                }
-            }
+            CardFacePicker(kind: .credit, artworkID: draft.artworkID, choose: selectCard, remove: {
+                draft.artworkID = nil
+                draft.productID = nil
+            })
         }
     }
 
@@ -296,13 +273,25 @@ struct BusinessEditorView: View {
     private func selectCard(_ card: CardSelection) {
         guard card.category == .liability, item == nil else { return }
         setReason(.creditCard)
-        linkedName = card.name
+        draft.name = card.accountName(keeping: draft.name,
+                                      previousSuggestion: suggestedCardName ?? ObligationKind.creditCard.title)
+        suggestedCardName = card.name
         draft.counterparty = card.issuer
         draft.artworkID = card.artworkID
         draft.productID = card.productID
     }
 
     private func save() {
+        if debt && draft.reasonKind == .creditCard {
+            guard !draft.counterparty.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                error = "请填写发卡机构。"
+                return
+            }
+            guard !draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                error = "请填写账户名称。"
+                return
+            }
+        }
         if !fixed, draft.reasonKind == .other,
            let kind = ObligationKind.options(draft.category).first(where: { $0.title == draft.name }) {
             setReason(kind)

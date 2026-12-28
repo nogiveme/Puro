@@ -2,6 +2,7 @@ import SwiftUI
 import SwiftData
 
 struct PaymentReviewView: View {
+    @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
     private let draft: CaptureDraft?
     private let entry: CaptureEntry?
     private let onCommitted: () -> Void
@@ -128,6 +129,7 @@ struct PaymentReviewView: View {
             LabeledContent("金额（人民币）") {
                 TextField("0.00", text: $form.amount).keyboardType(.decimalPad)
                     .multilineTextAlignment(.trailing).appNumber(.row)
+                    .privateAmountField(form.amount, alignment: .trailing)
             }
             TextField("商户、对方或事由", text: $form.request.scan.merchant)
             Picker("用途", selection: Binding(get: { purpose }, set: { form.changePurpose($0) })) {
@@ -161,7 +163,7 @@ struct PaymentReviewView: View {
     @ViewBuilder private var matching: some View {
         if entry == nil, let id = form.request.entryID, let old = entries.first(where: { $0.id == id }) {
             Section("补充到已有记录") {
-                Text(old.summaryLabel)
+                Text(old.summaryLabel(hidden: amountsHidden))
                 Button("取消关联") {
                     form = PaymentForm(draft: draft, entry: nil)
                     checkDuplicates()
@@ -181,7 +183,7 @@ struct PaymentReviewView: View {
                             form.use(old, postings: postings)
                             refreshSuggestion()
                         } label: {
-                            Label(old.summaryLabel, systemImage: "link")
+                            Label(old.summaryLabel(hidden: amountsHidden), systemImage: "link")
                         }
                     }
                 }
@@ -237,7 +239,7 @@ struct PaymentReviewView: View {
             Picker("原消费", selection: $form.request.originalID) {
                 Text("选择消费记录").tag(UUID?.none)
                 ForEach(entries.filter { !$0.isVoided && $0.purpose == .expense }) { original in
-                    Text(original.summaryLabel).tag(Optional(original.id))
+                    Text(original.summaryLabel(hidden: amountsHidden)).tag(Optional(original.id))
                 }
             }
             accountMenu("实际退到", categories: [.liquid, .liability], id: $form.request.destinationID)
@@ -302,6 +304,7 @@ struct PaymentReviewView: View {
             ForEach($form.parts) { $part in
                 accountMenu("应收款", categories: [.receivable], id: $part.accountID)
                 TextField("对方应还金额（元）", text: $part.text).keyboardType(.decimalPad)
+                    .privateAmountField(part.text)
             }
             .onDelete { offsets in form.parts.remove(atOffsets: offsets) }
             Button("再拆一笔应收") { form.parts.append(AdvanceField()) }

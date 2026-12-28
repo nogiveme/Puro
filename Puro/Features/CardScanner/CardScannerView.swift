@@ -335,20 +335,29 @@ struct WalletAction: View {
     var primary = true
     let action: () -> Void
 
+    var body: some View {
+        Button(action: action) {
+            WalletActionLabel(title: title, symbol: symbol, primary: primary)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct WalletActionLabel: View {
+    let title: String
+    let symbol: String?
+    let primary: Bool
     @Environment(\.appAccent) private var accent
     @Environment(\.appOnAccent) private var onAccent
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                if let symbol { Image(systemName: symbol) }
-                Text(title)
-            }
-            .appFont(.sectionTitle)
-            .foregroundStyle(primary ? onAccent : Color.appPrimaryText)
-            .frame(maxWidth: .infinity, minHeight: 50)
-            .background(primary ? accent : Color.appCard, in: RoundedRectangle(cornerRadius: 15))
+        HStack(spacing: 8) {
+            if let symbol { Image(systemName: symbol) }
+            Text(title)
         }
-        .buttonStyle(.plain)
+        .appFont(.sectionTitle)
+        .foregroundStyle(primary ? onAccent : Color.appPrimaryText)
+        .frame(maxWidth: .infinity, minHeight: 50)
+        .background(primary ? accent : Color.appCard, in: RoundedRectangle(cornerRadius: 15))
     }
 }

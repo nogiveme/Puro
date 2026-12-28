@@ -12,6 +12,33 @@ final class GraphiteScreenshotTests: XCTestCase {
         case home, allocation, investment, trend, balance
     }
 
+    func testAmountMaskKeepsLayoutAndConcealsDigitCount() throws {
+        let suite = "AmountMask-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        func render(_ value: Double, style: AmountStyle, hidden: Bool, width: CGFloat?) throws -> UIImage {
+            defaults.set(hidden, forKey: SettingsKey.amountsHidden)
+            let view = AmountText(value: value, style: style)
+                .frame(width: width, alignment: style == .hero ? .leading : .trailing)
+                .padding(12)
+                .background(Color.white)
+                .environment(\.colorScheme, .light)
+                .defaultAppStorage(defaults)
+            return try XCTUnwrap(ImageRenderer(content: view).uiImage)
+        }
+        for style in [AmountStyle.hero, .row, .subtotal] {
+            for amount in [2.0, 1234567.89] {
+                let visible = try render(amount, style: style, hidden: false, width: nil)
+                let hidden = try render(amount, style: style, hidden: true, width: nil)
+                XCTAssertEqual(visible.size, hidden.size)
+                XCTAssertNotEqual(visible.pngData(), hidden.pngData())
+            }
+            let short = try render(2, style: style, hidden: true, width: 320)
+            let long = try render(1234567.89, style: style, hidden: true, width: 320)
+            XCTAssertEqual(short.pngData(), long.pngData())
+        }
+    }
+
     func testGraphiteScreens() async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let container = PreviewSeeder.previewContainer()
@@ -21,9 +48,10 @@ final class GraphiteScreenshotTests: XCTestCase {
 
         let variants: [(ColorScheme, AppFontSize, String)] = [
             (.light, .standard, "light"), (.dark, .standard, "dark"),
-            (.light, .extraLarge, "extra-large")
+            (.light, .extraLarge, "extra-large"), (.light, .standard, "private")
         ]
         for (scheme, fontSize, mode) in variants {
+            defaults.set(mode == "private", forKey: SettingsKey.amountsHidden)
             for screen in Screen.allCases {
                 let view = screenView(screen)
                     .modelContainer(container)

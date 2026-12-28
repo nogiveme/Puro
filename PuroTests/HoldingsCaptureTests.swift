@@ -4,6 +4,22 @@ import SwiftData
 
 @MainActor
 final class HoldingsCaptureTests: XCTestCase {
+    func testHoldingReturnUsesCostInsteadOfDailyMove() {
+        let holding = AssetAccount(name: "测试", category: .investment, balance: 90,
+                                   costBasis: 100, dayChangePercent: 2)
+        XCTAssertEqual(holding.holdingReturnPercent, -10)
+        XCTAssertEqual(MoneyFormat.holdingReturn(holding.holdingReturnPercent), "-10.00%")
+        holding.balance = 125
+        XCTAssertEqual(holding.holdingReturnPercent, 25)
+        holding.costStatusRaw = "unknown"
+        XCTAssertNil(holding.holdingReturnPercent)
+        XCTAssertEqual(MoneyFormat.holdingReturn(holding.holdingReturnPercent), "—")
+        holding.costStatusRaw = "estimated"
+        XCTAssertEqual(holding.holdingReturnPercent, 25)
+        holding.costBasis = 0
+        XCTAssertNil(holding.holdingReturnPercent)
+    }
+
     private func example() -> HoldingsInput {
         let bank = ScannedHolding(name: "平安银行", ticker: "000001", shares: 1000, costPrice: 9.80,
                                   price: 10.50, marketValue: 10500)

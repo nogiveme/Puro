@@ -108,7 +108,7 @@ struct CardCatalogView: View {
     let issuer: String
     let kind: CardKind
     let choose: (CardSelection) -> Void
-    let camera: () -> Void
+    let camera: (() -> Void)?
     let skip: () -> Void
     let close: () -> Void
 
@@ -154,12 +154,14 @@ struct CardCatalogView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .appScreenBackground()
-            .navigationTitle("查找\(kind.rawValue)")
+            .navigationTitle(camera == nil ? "选择卡面" : "查找\(kind.rawValue)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消", action: close) }
-                ToolbarItem(placement: .primaryAction) {
-                    Button(action: camera) { Image(systemName: "camera") }.accessibilityLabel("拍摄\(kind.rawValue)")
+                if let camera {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button(action: camera) { Image(systemName: "camera") }.accessibilityLabel("拍摄\(kind.rawValue)")
+                    }
                 }
             }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "银行、卡产品或卡组织")

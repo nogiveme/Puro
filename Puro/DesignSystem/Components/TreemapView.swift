@@ -3,14 +3,28 @@ import SwiftUI
 struct TreemapEntry: Identifiable {
     let id: String
     let label: String
+    let share: Double
+
     let amount: Double
     let colors: AssetColors
+}
+
+struct AllocationCaption: View {
+    let entry: TreemapEntry
+    var tint: Color = .appPrimaryText
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(entry.label)
+            Text(MoneyFormat.sharePercent(entry.share))
+                .privateAmount(width: 32, alignment: .leading, tint: tint)
+        }
+    }
 }
 
 /// 按面积比例铺满矩形的色块图（squarified treemap，纯函数便于单测）。
 struct TreemapView: View {
     @Environment(\.displayCurrency) private var money
-    @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
     let entries: [TreemapEntry]
     var onSelect: ((TreemapEntry) -> Void)?
 
@@ -48,9 +62,10 @@ struct TreemapView: View {
             onSelect?(block.entry)
         } label: {
             VStack(alignment: .leading, spacing: 3) {
-                Text(block.entry.label)
+                AllocationCaption(entry: block.entry, tint: block.entry.colors.onTile)
                     .appFont(.footnote)
-                Text(amountsHidden ? "\(money.currency.symbol)••••" : money.formatted(block.entry.amount))
+                Text(money.formatted(block.entry.amount))
+                    .privateAmount(width: 62, alignment: .leading, tint: block.entry.colors.onTile)
                     .appNumber(.subtotal)
             }
             .foregroundStyle(block.entry.colors.onTile)

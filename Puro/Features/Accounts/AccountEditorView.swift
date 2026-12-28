@@ -13,6 +13,7 @@ struct AccountEditorTarget: Identifiable {
 
 /// 账户新建 / 编辑 / 归档表单。
 struct AccountEditorView: View {
+    @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
     let category: AssetCategory
     let account: AssetAccount?
 
@@ -40,8 +41,6 @@ struct AccountEditorView: View {
     @State private var openedGroupName: String
     @State private var investmentAccountID: UUID?
     @State private var cardSelection: CardSelection?
-    @State private var showScanner = false
-    @State private var browseCatalog = false
     @State private var editCard = false
     @State private var duplicateWarning = ""
     @State private var confirmDuplicate = false
@@ -185,25 +184,10 @@ struct AccountEditorView: View {
                 Button("保留为两笔持仓") { save(allowSeparateHolding: true) }
                 Button("取消", role: .cancel) {}
             } message: {
-                Text(duplicateWarning)
+                Text(amountsHidden ? "金额已隐藏，请确认是否保留为两笔持仓。" : duplicateWarning)
             }
             .sheet(isPresented: $editCard) {
                 if let account { CardArtworkEditor(account: account) }
-            }
-            .fullScreenCover(isPresented: $showScanner) {
-                CardScannerView(
-                    expectedIssuer: institution, kind: .debit,
-                    initialMode: browseCatalog ? .catalog : .camera
-                ) { result in
-                    guard result.category == .liquid, walletSection != .virtual else { return }
-                    if let preset = InstitutionCatalog.preset(named: result.issuer) {
-                        applyInstitution(.preset(preset))
-                    } else {
-                        applyInstitution(.custom(result.issuer))
-                    }
-                    if name.isEmpty || name == cardSelection?.name { name = result.name }
-                    cardSelection = result
-                }
             }
             .sheet(isPresented: $showInstitutionPicker) {
                 InstitutionPickerView(currentName: institution, excludeWallets: walletSection == .debit) { selection in
@@ -222,6 +206,7 @@ struct AccountEditorView: View {
 
     private var navigationTitle: String {
         if walletSection == .virtual { return account == nil ? "添加电子钱包" : "编辑电子钱包" }
+        if walletSection == .debit && account == nil { return "新增借记卡" }
         if category == .liquid { return account == nil ? "新增资金" : "编辑资金" }
         return account == nil ? "新增投资" : "编辑投资"
     }
@@ -243,28 +228,15 @@ struct AccountEditorView: View {
                 CardArtworkPreview(artworkID: nil, institution: institution)
             }
         } else {
-            CardArtworkPreview(artworkID: cardSelection?.artworkID, institution: institution)
-            if institution.isEmpty || CardAccountRules.isBank(institution: institution) || cardSelection != nil {
-                HStack {
-                    Button {
-                        browseCatalog = false
-                        showScanner = true
-                    } label: {
-                        Label(cardSelection == nil ? "拍摄借记卡" : "重新识别", systemImage: "camera")
-                    }
-                    Spacer()
-                    Button("手动查找") {
-                        browseCatalog = true
-                        showScanner = true
-                    }
-                    if cardSelection != nil {
-                        Button("移除", role: .destructive) { cardSelection = nil }
-                    }
+            CardFacePicker(kind: .debit, artworkID: cardSelection?.artworkID, choose: { result in
+                if let preset = InstitutionCatalog.preset(named: result.issuer) {
+                    applyInstitution(.preset(preset))
+                } else {
+                    applyInstitution(.custom(result.issuer))
                 }
-                .appFont(.sectionTitle)
-                .padding(14)
-                .appCardStyle(radius: 16)
-            }
+                name = result.accountName(keeping: name, previousSuggestion: cardSelection?.name)
+                cardSelection = result
+            }, remove: { cardSelection = nil })
         }
     }
 
@@ -367,7 +339,9 @@ struct AccountEditorView: View {
                     Image(systemName: "checkmark.circle.fill")
                         .appSymbol(.disclosure)
                         .foregroundStyle(Color.appPositive)
-                    Text("\(quote.name) · 现价 \(money.unitPrice(quote.price, isFund: subType == .fund))")
+                    Text("\(quote.name) · 现价").appFont(.footnote).lineLimit(1)
+                    Text(money.unitPrice(quote.price, isFund: subType == .fund))
+                        .privateAmount(width: 60)
                         .appFont(.footnote)
                         .foregroundStyle(Color.appSecondaryText)
                         .lineLimit(1)
@@ -497,9 +471,15 @@ struct AccountEditorView: View {
     private var institutionSelector: some View {
         let iconColor = account == nil && institution.isEmpty ? accent : Color(hexString: selectedBrandHex)
         return VStack(alignment: .leading, spacing: 6) {
-            Text("机构")
-                .appFont(.footnote)
-                .foregroundStyle(Color.appSecondaryText)
+            HStack {
+                Text("机构")
+                if cardSelection != nil {
+                    Spacer()
+                    Text("已根据卡面填写")
+                }
+            }
+            .appFont(.footnote)
+            .foregroundStyle(Color.appSecondaryText)
 
             Button {
                 showInstitutionPicker = true
@@ -661,6 +641,7 @@ struct AccountEditorView: View {
                 TextField("0", text: text)
                     .accessibilityLabel(isShares ? title : "\(title)，人民币")
                     .keyboardType(.decimalPad)
+                    .privateAmountField(text.wrappedValue)
                     .appNumber(.row)
                     .foregroundStyle(Color.appPrimaryText)
             }

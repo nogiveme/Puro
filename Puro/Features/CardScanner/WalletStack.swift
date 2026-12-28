@@ -41,7 +41,6 @@ struct WalletStack: View {
         let faces = accounts.compactMap { face($0) }
         let visibleIDs = Set(faces.map(\.id))
         let rows = accounts.filter { !visibleIDs.contains($0.id) }
-        let artworkIDs = Set(accounts.compactMap(\.artworkID))
         let cards = faces.filter { $0.id != activeID } + faces.filter { $0.id == activeID }
         VStack(spacing: 16) {
             if let front = cards.last {
@@ -57,13 +56,10 @@ struct WalletStack: View {
                 }
             }
         }
-        .task(id: artworkIDs) {
-            await CardArtStore.shared.prioritizeWalletImages(artworkIDs)
-        }
     }
 
     private func deck(_ cards: [WalletFace], front: WalletFace) -> some View {
-        let exposure = CGFloat(0.24 / 1.586)
+        let exposure = CGFloat(65.0 / 350.0)
         let height = CGFloat(cards.count - 1) * exposure + min(1 / front.aspect, 1.2)
         return Color.clear
             .aspectRatio(1 / height, contentMode: .fit)
@@ -83,18 +79,18 @@ struct WalletStack: View {
                                 .frame(width: cardHeight * item.aspect, height: cardHeight)
                                 .clipShape(RoundedRectangle(cornerRadius: 12))
                                 .overlay { RoundedRectangle(cornerRadius: 12).stroke(.black.opacity(0.08)) }
-                                .shadow(color: .black.opacity(0.18), radius: focused ? 6 : 2, y: focused ? 5 : 0)
+                                // Extend below the next card’s corners. Keep only the exposed header tappable.
                                 .mask(alignment: .top) {
-                                    Rectangle()
-                                        .frame(width: width + 24, height: focused ? cardHeight + 24 : width * exposure + 12)
-                                        .offset(y: -12)
+                                    RoundedRectangle(cornerRadius: 12)
+                                        .frame(height: focused ? cardHeight : width * exposure + 24)
                                 }
+                                .shadow(color: .black.opacity(0.18), radius: focused ? 6 : 2, y: focused ? 5 : 0)
                                 .frame(width: width, height: focused ? cardHeight : width * exposure, alignment: .top)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .modifier(CardImageLoader(artworkID: item.template == nil ? item.account.artworkID : nil,
-                                                  thumbnail: !focused, tracksVisibility: true) { [key = item.id] art, _ in
+                                                  thumbnail: false, tracksVisibility: true) { [key = item.id] art, _ in
                             images[key] = art
                         })
                         .offset(y: CGFloat(index) * width * exposure)

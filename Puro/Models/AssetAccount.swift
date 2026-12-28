@@ -112,7 +112,12 @@ extension AssetAccount {
         usesExchangeQuotes ? "stock." + MarketSymbol(ticker: ticker).tencentSymbol : "fund." + ticker
     }
 
-    /// 持仓或账户的浮动盈亏。
+    /// 以持仓成本为基准。未补成本时不推算盈亏率。
+    var holdingReturnPercent: Double? {
+        guard hasKnownCost, costBasis > 0 else { return nil }
+        return profitLoss / costBasis * 100
+    }
+
     var profitLoss: Double {
         balance - costBasis
     }

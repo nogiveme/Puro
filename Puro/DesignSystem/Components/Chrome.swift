@@ -2,7 +2,101 @@ import SwiftUI
 
 // MARK: - Amount
 
-/// 统一金额展示，支持隐藏模式（眼睛图标）与正负号。
+/// 保留原始排版，遮罩只绘制固定的模拟字形，避免从模糊轮廓辨认真实金额。
+private struct AmountMask: View {
+    let width: CGFloat
+    var tint: Color = .appPrimaryText
+    var large = false
+
+    var body: some View {
+        HStack(spacing: large ? 7 : 3) {
+            ForEach(0..<8, id: \.self) { _ in
+                Capsule().fill(tint.opacity(0.66))
+            }
+        }
+        .frame(width: width, height: large ? 24 : 12)
+        .blur(radius: large ? 7 : 3.8)
+    }
+}
+
+extension EnvironmentValues {
+    /// 仅限用户主动选择的本次核对或输入，不写入全局金额开关。
+    @Entry var reviewingAmounts: Bool = false
+}
+
+private struct AmountPrivacy: ViewModifier {
+    @Environment(\.reviewingAmounts) private var reviewing
+    @AppStorage(SettingsKey.amountsHidden) private var concealed = false
+    let width: CGFloat
+    let alignment: Alignment
+    let forceHidden: Bool
+    let tint: Color
+    let large: Bool
+
+    func body(content: Content) -> some View {
+        let masked = forceHidden || (concealed && !reviewing)
+        content
+            .opacity(masked ? 0 : 1)
+            .accessibilityHidden(masked)
+            .frame(minWidth: width, alignment: alignment)
+            .overlay(alignment: alignment) {
+                if masked {
+                    AmountMask(width: width, tint: tint, large: large)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("金额已隐藏")
+                        .allowsHitTesting(false)
+                }
+            }
+            .transaction { if masked { $0.animation = nil } }
+            .privacySensitive()
+    }
+}
+
+extension View {
+    func privateAmount(width: CGFloat = 76, alignment: Alignment = .trailing,
+                       hidden: Bool = false, tint: Color = .appPrimaryText, large: Bool = false) -> some View {
+        modifier(AmountPrivacy(width: width, alignment: alignment, forceHidden: hidden, tint: tint, large: large))
+    }
+}
+
+/// 已有金额仅在用户主动编辑该字段时显示，失焦或离开前台重新遮挡。
+private struct PrivateAmountField: ViewModifier {
+    @AppStorage(SettingsKey.amountsHidden) private var concealed = false
+    @Environment(\.scenePhase) private var phase
+    @FocusState private var editing: Bool
+    let hasValue: Bool
+    let alignment: Alignment
+
+    func body(content: Content) -> some View {
+        let masked = concealed && hasValue && (!editing || phase != .active)
+        content
+            .focused($editing)
+            .opacity(masked ? 0 : 1)
+            .accessibilityHidden(masked)
+            .overlay(alignment: alignment) {
+                if masked {
+                    Button { editing = true } label: {
+                        AmountMask(width: 76)
+                            .frame(maxWidth: .infinity, alignment: alignment)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("显示并编辑金额")
+                }
+            }
+            .onChange(of: phase) { _, value in
+                if value != .active && concealed { editing = false }
+            }
+            .privacySensitive()
+    }
+}
+
+extension View {
+    func privateAmountField(_ text: String, alignment: Alignment = .leading) -> some View {
+        modifier(PrivateAmountField(hasValue: !text.isEmpty, alignment: alignment))
+    }
+}
+
 struct AmountText: View {
     @Environment(\.displayCurrency) private var money
     let value: Double
@@ -11,17 +105,15 @@ struct AmountText: View {
     var signed: Bool = false
 
     var body: some View {
-        let text = hidden ? "\(money.currency.symbol)••••••" : money.formatted(value, signed: signed)
-        AmountLabel(text: text, style: style)
+        AmountLabel(text: money.formatted(value, signed: signed), style: style, hidden: hidden)
             .foregroundStyle(Color.appPrimaryText)
-            .privacySensitive()
     }
 }
 
-/// 先按原字号展示，长金额逐级回退，最终允许换行，避免省略金额尾数。
 struct AmountLabel: View {
     let text: String
     let style: AmountStyle
+    var hidden: Bool = false
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -32,24 +124,52 @@ struct AmountLabel: View {
             Text(text).appNumber(style == .hero ? .row : style)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .privateAmount(width: style == .hero ? 152 : 76, alignment: style == .hero ? .leading : .trailing,
+                       hidden: hidden, large: style == .hero)
     }
 }
 
-// MARK: - Change chip
-
 struct ChangeChip: View {
+    @AppStorage(SettingsKey.amountsHidden) private var concealed = false
     let text: String
     let tint: Color
+    var compact = false
+    var percent: String? = nil
 
     var body: some View {
-        Text(text)
-            .appNumber(.change)
-            .lineLimit(1)
-            .minimumScaleFactor(0.85)
-            .foregroundStyle(tint)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(tint.opacity(0.14), in: Capsule())
+        let color = concealed ? Color.appSecondaryText : tint
+        HStack(spacing: 8) {
+            Text(text)
+            if let percent { Text(percent) }
+        }
+        .appNumber(.change)
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
+        .foregroundStyle(color)
+        .opacity(concealed ? 0 : 1)
+        .accessibilityHidden(concealed)
+        .frame(minWidth: percent == nil ? 50 : 102)
+        .padding(.horizontal, compact ? 4 : 8)
+        .padding(.vertical, 4)
+        .frame(width: compact ? 78 : nil)
+        .overlay {
+            if concealed {
+                HStack(spacing: 12) {
+                    AmountMask(width: 48, tint: color)
+                    if percent != nil { AmountMask(width: 40, tint: color) }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("变化已隐藏")
+                .allowsHitTesting(false)
+            }
+        }
+        .background {
+            RoundedRectangle(cornerRadius: compact ? 8 : 24)
+                .fill(color.opacity(0.14))
+                .frame(width: concealed && !compact ? (percent == nil ? 66 : 118) : nil)
+        }
+        .transaction { if concealed { $0.animation = nil } }
+        .privacySensitive()
     }
 }
 
@@ -109,7 +229,7 @@ struct CategoryCard: View {
                 .fill(customTitle == nil ? category.colors.stripe : AssetColors.portfolio(at: paletteIndex).stripe)
                 .frame(width: 4, height: 22)
             ValueRow(
-                label: Text(customTitle ?? category.title)
+                label: Text(customTitle ?? category.overviewTitle)
                     .appFont(.listTitle)
                     .foregroundStyle(Color.appPrimaryText),
                 value: balance

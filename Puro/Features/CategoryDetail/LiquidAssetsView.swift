@@ -3,8 +3,6 @@ import SwiftData
 
 struct LiquidAssetsView: View {
     @Environment(AppRouter.self) private var router
-    @Environment(\.appAccent) private var accent
-    @Environment(\.appOnAccent) private var onAccent
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.dynamicTypeSize) private var typeSize
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
@@ -25,7 +23,7 @@ struct LiquidAssetsView: View {
 
     private var search: String { searchText.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    private var filteredAccounts: [AssetAccount] {
+    private func filteredAccounts(in section: WalletSection) -> [AssetAccount] {
         accounts.filter { account in
             section.contains(account) && (search.isEmpty ||
                 account.name.localizedCaseInsensitiveContains(search) ||
@@ -49,12 +47,14 @@ struct LiquidAssetsView: View {
     }
 
     var body: some View {
+        let artworkIDs = Set(accounts.filter { CardAccountRules.supportsArtwork($0) }.compactMap(\.artworkID))
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 balance
                 if isSearching { searchField }
-                tabs
-                walletContent
+                CategoryPager(items: WalletSection.allCases, selection: $section, title: { $0.rawValue }) { page in
+                    walletContent(page)
+                }
             }
             .frame(maxWidth: 580, minHeight: viewportHeight, alignment: .topLeading)
             .padding(.horizontal, Theme.Spacing.screen)
@@ -63,6 +63,9 @@ struct LiquidAssetsView: View {
             geometry.containerSize.height
         } action: { _, height in
             viewportHeight = height
+        }
+        .task(id: artworkIDs) {
+            await CardArtStore.shared.prioritizeWalletImages(artworkIDs)
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
@@ -116,29 +119,21 @@ struct LiquidAssetsView: View {
         }
     }
 
-    // 只在标签下方识别切换，保留标签栏自身的横向滚动和搜索框选词。
-    private var walletContent: some View {
+    private func walletContent(_ section: WalletSection) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            let items = filteredAccounts
+            let items = filteredAccounts(in: section)
             if items.isEmpty {
-                emptyState
+                emptyState(section)
             } else {
                 GroupSections(scope: section.scope, accounts: items, onAdd: newGroupItem) { grouped in
                     WalletStack(accounts: grouped, useList: list, hidden: amountsHidden, open: open)
                 }
                 .frame(maxWidth: .infinity)
             }
-            footerButtons
+            footerButtons(section)
         }
         .padding(.bottom, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .contentShape(Rectangle())
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 20, coordinateSpace: .global)
-                .onEnded { value in
-                    section = section.afterSwipe(value.translation, predicted: value.predictedEndTranslation)
-                }
-        )
     }
 
     private var balance: some View {
@@ -159,40 +154,13 @@ struct LiquidAssetsView: View {
         .padding(.top, 8)
     }
 
-    private var tabs: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal) {
-                HStack(spacing: 6) {
-                    ForEach(WalletSection.allCases) { tab in
-                        let selected = section == tab
-                        Button { section = tab } label: {
-                            Text(tab.rawValue)
-                                .appFont(.sectionTitle)
-                                .foregroundStyle(selected ? onAccent : Color.appPrimaryText)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 10)
-                                .background(selected ? accent : Color.appCard, in: Capsule())
-                                .frame(minHeight: 44)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(selected ? .isSelected : [])
-                    }
-                }
-            }
-            .scrollIndicators(.hidden)
-            .onChange(of: section) { _, selected in
-                proxy.scrollTo(selected)
-            }
-        }
-    }
-
     private var options: some View {
         Menu {
             Button("更新余额", systemImage: "arrow.triangle.2.circlepath") { router.presentQuickAction(.updateBalance) }
             Button("账户转账", systemImage: "arrow.left.arrow.right") { router.presentQuickAction(.transfer) }
             Divider()
             if section.cardKind != nil {
-                Button("手动查找卡面", systemImage: "magnifyingglass") { scan(.catalog) }
+                Button("选择卡面", systemImage: "magnifyingglass") { scan(.catalog) }
             }
             Button("管理分组", systemImage: "folder") { managing = true }
             Toggle("列表显示", isOn: $preferList)
@@ -210,7 +178,7 @@ struct LiquidAssetsView: View {
             .background(Color.appCard, in: Circle())
     }
 
-    private var emptyState: some View {
+    private func emptyState(_ section: WalletSection) -> some View {
         VStack(spacing: 10) {
             Image(systemName: "wallet.pass")
                 .appSymbol(.feature)
@@ -247,7 +215,7 @@ struct LiquidAssetsView: View {
         .background(Color.appElevated, in: RoundedRectangle(cornerRadius: 12))
     }
 
-    private var footerButtons: some View {
+    private func footerButtons(_ section: WalletSection) -> some View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
         return layout {
             if let kind = section.cardKind {
@@ -307,16 +275,10 @@ struct LiquidAssetsView: View {
 
 extension WalletSection {
     func afterSwipe(_ translation: CGSize, predicted: CGSize) -> Self {
-        let dx = translation.width
-        let distance = abs(dx)
-        guard distance >= 24, distance > abs(translation.height) * 1.5,
-              distance >= 54 || (abs(predicted.width) >= 100 && predicted.width.sign == dx.sign)
-        else { return self }
-
         let sections = Self.allCases
         guard let index = sections.firstIndex(of: self) else { return self }
-        let next = index + (dx < 0 ? 1 : -1)
-        return sections.indices.contains(next) ? sections[next] : self
+        return sections[CategoryPaging.destination(from: index, count: sections.count,
+                                                   translation: translation, predicted: predicted)]
     }
 }
 

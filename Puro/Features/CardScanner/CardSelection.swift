@@ -11,6 +11,11 @@ struct CardSelection: Identifiable, Hashable, Sendable {
 
     var id: String { artworkID + "/" + (productID ?? "") }
 
+    func accountName(keeping current: String, previousSuggestion: String?) -> String {
+        current.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || current == previousSuggestion
+            ? name : current
+    }
+
     init(artworkID: String, productID: String?, issuer: String, name: String, category: AssetCategory) {
         self.artworkID = artworkID
         self.productID = productID

@@ -33,7 +33,7 @@ struct AllocationDrawer: ViewModifier {
                 layout: AllocationDrawerLayout(availableHeight: proxy.size.height, handleHeight: handleHeight),
                 handle: handle,
                 chart: AllocationView(
-                    embedded: true,
+                    embedded: true, overviewShares: segments,
                     onOpenCategory: { category in
                         isExpanded = false
                         router.push(category)
@@ -90,31 +90,16 @@ private struct AllocationSlide<Handle: View>: View {
     @State private var snap: AllocationDrawerLayout.Snap?
 
     var body: some View {
-        TimelineView(.animation(paused: snap == nil)) { context in
-            let now = context.date.timeIntervalSinceReferenceDate
-            let position = tracking?.position ?? snap?.position(at: now) ?? layout.target(expanded: isExpanded)
-            panel(at: position)
-                .onChange(of: snap?.finished(at: now)) { _, finished in
-                    if finished == true { snap = nil }
+        panel(at: tracking?.position ?? layout.target(expanded: isExpanded))
+            .onChange(of: touching) { _, active in
+                if !active, let tracking {
+                    settle(expanded: isExpanded, from: tracking.position)
                 }
-        }
-        .onChange(of: touching) { _, active in
-            // 系统取消手势时不会调用 onEnded。
-            if !active, let tracking {
-                settle(expanded: isExpanded, from: tracking.position)
             }
-        }
-        .onChange(of: layout.travel) { _, _ in
-            tracking = nil
-            snap = nil
-        }
-        .onChange(of: isExpanded) { old, expanded in
-            // 从图表进入详情时，父视图也会请求收起。
-            if snap?.to != layout.target(expanded: expanded), !reduceMotion {
-                let current = snap?.position(at: Date.timeIntervalSinceReferenceDate)
-                settle(expanded: expanded, from: current ?? layout.target(expanded: old))
+            .onChange(of: layout.travel) { _, _ in
+                tracking = nil
+                snap = nil
             }
-        }
     }
 
     private func panel(at position: CGFloat) -> some View {
@@ -160,10 +145,18 @@ private struct AllocationSlide<Handle: View>: View {
         DragGesture(minimumDistance: 0, coordinateSpace: .global)
             .updating($touching) { _, active, _ in active = true }
             .onChanged { value in
-                var drag = tracking ?? AllocationDrawerLayout.Drag(origin: position)
+                // Sample the spring only when taking over an unfinished animation.
+                let origin = snap.flatMap { motion in
+                    motion.to == position ? motion.position(at: Date.timeIntervalSinceReferenceDate) : nil
+                } ?? position
+                var drag = tracking ?? AllocationDrawerLayout.Drag(origin: origin)
                 drag.update(value.translation)
-                snap = nil
-                tracking = drag
+                var transaction = Transaction(animation: nil)
+                transaction.disablesAnimations = true
+                withTransaction(transaction) {
+                    if snap != nil { snap = nil }
+                    tracking = drag
+                }
             }
             .onEnded { value in
                 guard var drag = tracking else { return }
@@ -181,12 +174,19 @@ private struct AllocationSlide<Handle: View>: View {
     }
 
     private func settle(expanded: Bool, from position: CGFloat, velocity: CGFloat = 0) {
-        tracking = nil
-        if isExpanded != expanded { isExpanded = expanded }
-        snap = reduceMotion ? nil : AllocationDrawerLayout.Snap(
-            from: position, to: layout.target(expanded: expanded),
-            velocity: velocity, start: Date.timeIntervalSinceReferenceDate
+        let from = layout.offset(position)
+        let target = layout.target(expanded: expanded)
+        // A fast release near the edge must not fling the panel past its backing.
+        let limit = abs(target - from) * 12
+        let motion = AllocationDrawerLayout.Snap(
+            from: from, to: target, velocity: min(limit, max(-limit, velocity)),
+            start: Date.timeIntervalSinceReferenceDate
         )
+        snap = reduceMotion ? nil : motion
+        withAnimation(reduceMotion ? nil : motion.animation) {
+            tracking = nil
+            if isExpanded != expanded { isExpanded = expanded }
+        }
     }
 }
 

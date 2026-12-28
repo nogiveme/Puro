@@ -224,8 +224,12 @@ struct SettingsView: View {
             HStack {
                 if let quote = exchangeRates.rate(for: currency) {
                     let rate = quote.rate.formatted(.number.precision(.fractionLength(0...6)))
-                    Text("1 CNY ≈ \(rate) \(currency.rawValue) · \(quote.date)")
-                        .monospacedDigit()
+                    HStack(spacing: 4) {
+                        Text("1 CNY ≈")
+                        Text(rate).privateAmount(width: 54, alignment: .leading)
+                        Text("\(currency.rawValue) · \(quote.date)")
+                    }
+                    .monospacedDigit()
                 } else {
                     Text(exchangeRates.refreshFailed ? "汇率获取失败，暂以人民币显示" : "正在获取汇率…")
                 }

@@ -236,6 +236,7 @@ struct AddInvestmentView: View {
             Spacer(minLength: 8)
 
             Text(priceText(for: suggestion))
+                .privateAmount(width: 64)
                 .appNumber(.subtotal)
                 .foregroundStyle(Color.appPrimaryText)
                 .lineLimit(1)

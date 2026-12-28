@@ -134,10 +134,11 @@ struct HomeOverviewView: View {
             .buttonStyle(.plain)
             .accessibilityHint("查看净资产走势")
 
-            if snapshots.count > 1 && !amountsHidden {
+            if snapshots.count > 1 {
                 ChangeChip(
-                    text: money.change(summary.dayChange, percent: summary.dayChangePercent),
-                    tint: ChangePalette.tint(for: summary.dayChange, redUpGreenDown: redUpGreenDown)
+                    text: money.formatted(summary.dayChange, signed: true),
+                    tint: ChangePalette.tint(for: summary.dayChange, redUpGreenDown: redUpGreenDown),
+                    percent: MoneyFormat.percent(summary.dayChangePercent)
                 )
             }
             if currency != .cny && exchangeRates.refreshFailed {

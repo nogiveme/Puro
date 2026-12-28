@@ -43,7 +43,7 @@ enum WalletTemplateKind: String, CaseIterable, Sendable {
 }
 
 enum WalletSection: String, Identifiable, CaseIterable {
-    case debit = "银行卡"
+    case debit = "借记卡"
     case virtual = "电子钱包"
     case credit = "信用卡"
     var id: Self { self }

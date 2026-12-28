@@ -4,6 +4,7 @@ import SwiftData
 /// 屏 2（深色稿）：资产分配色块图。
 struct AllocationView: View {
     var embedded: Bool = false
+    var overviewShares: [CategoryShare]? = nil
     var onOpenCategory: ((Route) -> Void)? = nil
     var onOpenHolding: ((UUID) -> Void)? = nil
 
@@ -32,8 +33,9 @@ struct AllocationView: View {
         accounts.filter { !$0.isArchived }
     }
 
-    private var summary: PortfolioSummary {
-        LedgerEngine.summary(accounts: activeAccounts, snapshots: [], customCategories: customCategories)
+    private var shares: [CategoryShare] {
+        overviewShares ?? LedgerEngine.summary(accounts: activeAccounts, snapshots: [],
+                                                customCategories: customCategories).shares
     }
 
     private var investments: [AssetAccount] {
@@ -45,11 +47,11 @@ struct AllocationView: View {
     private var entries: [TreemapEntry] {
         switch mode {
         case .assets:
-            return summary.shares.compactMap { item in
+            return shares.compactMap { item in
                 guard item.total > 0 else { return nil }
                 return TreemapEntry(
                     id: item.id,
-                    label: "\(item.title) \(MoneyFormat.sharePercent(item.share))",
+                    label: item.title, share: item.share,
                     amount: item.total,
                     colors: item.colors
                 )
@@ -61,7 +63,7 @@ struct AllocationView: View {
                 let share = investmentTotal > 0 ? account.balance / investmentTotal : 0
                 return TreemapEntry(
                     id: account.id.uuidString,
-                    label: "\(account.name) \(MoneyFormat.sharePercent(share))",
+                    label: account.name, share: share,
                     amount: account.balance,
                     colors: .portfolio(at: index)
                 )
@@ -105,7 +107,7 @@ struct AllocationView: View {
                         ForEach(entries) { entry in
                             Button { handleSelection(entry) } label: {
                                 ValueRow(
-                                    label: Text(entry.label).appFont(.listTitle),
+                                    label: AllocationCaption(entry: entry).appFont(.listTitle),
                                     value: AmountText(value: entry.amount, style: .row, hidden: amountsHidden)
                                 )
                                 .padding()
@@ -131,7 +133,7 @@ struct AllocationView: View {
     private func handleSelection(_ entry: TreemapEntry) {
         switch mode {
         case .assets:
-            if let item = summary.shares.first(where: { $0.id == entry.id }) {
+            if let item = shares.first(where: { $0.id == entry.id }) {
                 if let onOpenCategory { onOpenCategory(item.route) }
                 else { router.push(item.route) }
             }

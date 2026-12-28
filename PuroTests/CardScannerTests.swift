@@ -4,6 +4,16 @@ import XCTest
 @testable import Puro
 
 final class CardScannerTests: XCTestCase {
+    func testManualCardSelectionNormalizesIssuerAndPreservesTypedName() {
+        let card = CardSelection(artworkID: "face", productID: nil, issuer: "中国建设银行",
+                                 name: "龙卡通", category: .liquid)
+        XCTAssertEqual(card.issuer, "建设银行")
+        XCTAssertEqual(InstitutionCatalog.preset(named: card.issuer)?.name, card.issuer)
+        XCTAssertEqual(card.accountName(keeping: "  ", previousSuggestion: nil), "龙卡通")
+        XCTAssertEqual(card.accountName(keeping: "一卡通", previousSuggestion: "一卡通"), "龙卡通")
+        XCTAssertEqual(card.accountName(keeping: "工资卡", previousSuggestion: "一卡通"), "工资卡")
+    }
+
     func testWalletSwipesMoveOneSectionAndStopAtEdges() {
         let left = CGSize(width: -180, height: 12)
         let right = CGSize(width: 180, height: 12)
