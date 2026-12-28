@@ -2,7 +2,7 @@ import XCTest
 import SwiftData
 @testable import Puro
 
-/// Phase 2：自动记账规则的到期补记与周期推进。
+/// 自动记账规则的到期补记与周期推进。
 @MainActor
 final class RecurringEngineTests: XCTestCase {
 
@@ -104,26 +104,6 @@ final class RecurringEngineTests: XCTestCase {
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<BalanceRecord>()), 2)
     }
 
-    func testRuleWithoutMatchingAccountIsSkipped() throws {
-        let context = try makeContext()
-        let now = Date()
-        let rule = RecurringRule(
-            title: "无账户",
-            amount: 100,
-            category: .liquid,
-            frequency: .monthly,
-            nextRunDate: now,
-            accountName: "不存在的卡"
-        )
-        context.insert(rule)
-        try context.save()
-
-        let applied = try RecurringEngine.applyDueRules(context: context, now: now)
-
-        XCTAssertEqual(applied, 0)
-        XCTAssertLessThanOrEqual(rule.nextRunDate, now)
-    }
-
     func testRecurringApplicationWritesSnapshot() throws {
         let context = try makeContext()
         let now = Date()
@@ -192,6 +172,7 @@ final class RecurringEngineTests: XCTestCase {
         try context.save()
         XCTAssertEqual(try RecurringEngine.applyDueRules(context: context, now: now), 0)
         XCTAssertTrue(rules.allSatisfy { $0.accountID == nil && $0.needsAccountSelection && !$0.isEnabled })
+        XCTAssertTrue(rules.allSatisfy { $0.nextRunDate == now })
         second.name = "未找到"
         try context.save()
         XCTAssertEqual(try RecurringEngine.applyDueRules(context: context, now: now), 0)

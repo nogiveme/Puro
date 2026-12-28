@@ -2,7 +2,7 @@ import XCTest
 import SwiftData
 @testable import Puro
 
-/// Phase 2：账本引擎（余额、复式转账、归档）单测，全部使用内存容器。
+/// 账本汇总、余额、转账、归档和行情写回。
 @MainActor
 final class LedgerEngineTests: XCTestCase {
 
@@ -25,6 +25,34 @@ final class LedgerEngineTests: XCTestCase {
     private func latestSnapshot(in context: ModelContext) throws -> DailySnapshot? {
         let descriptor = FetchDescriptor<DailySnapshot>(sortBy: [SortDescriptor(\.day)])
         return try context.fetch(descriptor).last
+    }
+
+    func testSummaryUsesAccountTotalsAndLatestTwoSnapshots() {
+        let accounts = [
+            makeAccount("现金", balance: 100),
+            AssetAccount(name: "股票", category: .investment, balance: 160, costBasis: 100),
+            AssetAccount(name: "基金", category: .investment, balance: 90, costBasis: 100),
+            makeAccount("车辆", category: .fixed, balance: 80),
+            makeAccount("押金", category: .receivable, balance: 20),
+            makeAccount("信用卡", category: .liability, balance: 50)
+        ]
+        func snapshot(day: Int, worth: Double) -> DailySnapshot {
+            DailySnapshot(day: Date(timeIntervalSince1970: Double(day) * 86_400),
+                          netWorth: worth, totalAssets: worth, totalLiabilities: 0)
+        }
+        let snapshots = [snapshot(day: 3, worth: 300), snapshot(day: 1, worth: 180), snapshot(day: 2, worth: 200)]
+        let summary = LedgerEngine.summary(accounts: accounts, snapshots: snapshots)
+
+        XCTAssertEqual(summary.totalAssets, 450)
+        XCTAssertEqual(summary.totalLiabilities, 50)
+        XCTAssertEqual(summary.netWorth, 400)
+        XCTAssertEqual(summary.investmentCost, 200)
+        XCTAssertEqual(summary.investmentProfitLoss, 50)
+        XCTAssertEqual(summary.dayChange, 100)
+        XCTAssertEqual(summary.dayChangePercent, 50)
+        XCTAssertEqual(LedgerEngine.totals(from: accounts), [
+            .liquid: 100, .investment: 250, .fixed: 80, .receivable: 20, .liability: 50
+        ])
     }
 
     func testUpdateBalanceWritesRecordAndRefreshesSnapshot() throws {
@@ -181,7 +209,7 @@ final class LedgerEngineTests: XCTestCase {
         XCTAssertEqual(totals[.liquid] ?? 0, 600, accuracy: 0.5)
     }
 
-    // MARK: Phase 3 quotes
+    // MARK: 行情写回
 
     func testApplyingQuotesUpdatesBalanceAndSnapshot() throws {
         let context = try makeContext()
@@ -205,7 +233,7 @@ final class LedgerEngineTests: XCTestCase {
             sparkline: [1_500, 1_580, 1_600],
             updatedAt: Date()
         )
-        try LedgerEngine.applyQuotes(["600519": quote], to: [account], context: context)
+        try LedgerEngine.applyQuotes([account.quoteKey: quote], to: [account], context: context)
 
         XCTAssertEqual(account.balance, 64_000, accuracy: 0.01)
         XCTAssertEqual(account.dayChangePercent, 1.27, accuracy: 0.001)
@@ -227,7 +255,7 @@ final class LedgerEngineTests: XCTestCase {
             sparkline: [],
             updatedAt: Date()
         )
-        try LedgerEngine.applyQuotes(["": quote], to: [cash], context: context)
+        try LedgerEngine.applyQuotes([cash.quoteKey: quote], to: [cash], context: context)
 
         XCTAssertEqual(cash.balance, 1_000, accuracy: 0.001)
         XCTAssertEqual(cash.dayChangePercent, 0, accuracy: 0.001)

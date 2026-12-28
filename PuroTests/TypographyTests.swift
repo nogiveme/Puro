@@ -6,6 +6,7 @@ import XCTest
 @MainActor
 final class TypographyTests: XCTestCase {
     func testSettingsResolveToDynamicType() {
+        XCTAssertEqual(AppFontSize.allCases, [.system, .small, .standard, .large, .extraLarge])
         XCTAssertEqual(AppFontSize.small.resolved(system: .large), .small)
         XCTAssertEqual(AppFontSize.standard.resolved(system: .small), .large)
         XCTAssertEqual(AppFontSize.large.resolved(system: .small), .xLarge)
