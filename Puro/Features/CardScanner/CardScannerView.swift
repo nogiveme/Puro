@@ -70,12 +70,6 @@ struct CardScannerView: View {
             if !choosingPhoto && visible && image == nil && scanner.camera == nil,
                case .camera = scanner.screen { scanner.open() }
         }
-        .onChange(of: scanner.suggestion) {
-            if let selection = scanner.suggestion, visible {
-                scanner.suggestion = nil
-                choose(selection)
-            }
-        }
         .onChange(of: WalletArtworkCache.shared.revision) {
             pending = nil
             scanner.libraryChanged()
@@ -90,8 +84,9 @@ struct CardScannerView: View {
         case .catalog:
             CardCatalogView(issuer: expectedIssuer, kind: kind, choose: choose, camera: { scanner.open() },
                             skip: skip, close: close)
-        case .review(let options):
-            CardReviewView(candidates: options, choose: choose, rescan: { scanner.open() },
+        case .review(let options, let conflict):
+            CardReviewView(candidates: options, kindConflict: conflict, choose: choose,
+                           rescan: { scanner.open() },
                            manual: { scanner.open(.catalog) }, reject: scanner.noneMatched, close: close)
         case .message(let issue):
             NavigationStack {

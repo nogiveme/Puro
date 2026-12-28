@@ -39,7 +39,7 @@ struct CSVAccountRow: Equatable, Sendable {
     var holdingCheckedAt: Date?
 }
 
-/// 只导出稳定定义和卡面引用，不包含截图、银行卡照片或特征向量。
+/// 导入时用于匹配或创建分类、投资账户和分组。
 struct CSVDefinition: Equatable, Sendable {
     enum Kind: String, Sendable { case category, broker, group, fixedKind }
     let kind: Kind
@@ -66,16 +66,6 @@ enum CSVError: LocalizedError, Equatable {
 }
 
 enum CSVService {
-    static let header = [
-        "type", "name", "category", "subType", "ticker", "institution",
-        "balance", "costBasis", "shares", "group", "investmentAccount", "note", "archived",
-        "costStatus", "listedETF", "id", "groupID", "investmentAccountID", "customCategoryID",
-        "customCategoryName", "symbolName", "brandHex", "scope", "sortOrder", "legacyGroupID",
-        "fixedTypeName", "fixedPurchasePrice", "fixedPurchaseDate", "counterparty", "occurrenceDate",
-        "dueDate", "dueDayOfMonth", "obligationKind", "disposedAt", "artworkID", "productID",
-        "cardSource", "holdingCheckedAt"
-    ]
-
     @MainActor
     static func definitions(in context: ModelContext) throws -> [CSVDefinition] {
         var result: [CSVDefinition] = []
@@ -96,79 +86,6 @@ enum CSVService {
                                        color: group.colorHex, legacyGroupID: group.legacyGroupID))
         }
         return result
-    }
-
-    @MainActor
-    static func export(context: ModelContext) throws -> String {
-        let accounts = try context.fetch(FetchDescriptor<AssetAccount>())
-        if let unknown = accounts.first(where: { AssetCategory(rawValue: $0.categoryRaw) == nil }) {
-            throw CSVError.invalid("「\(unknown.name)」的分类无法识别，请更新应用后再导出")
-        }
-        return try export(accounts: accounts, definitions: definitions(in: context))
-    }
-
-    @MainActor
-    static func export(accounts: [AssetAccount], definitions: [CSVDefinition] = []) -> String {
-        let rows = accounts.sorted { $0.sortOrder < $1.sortOrder }.map { account in
-            var row = CSVAccountRow(name: account.name, category: account.category, subType: account.subType,
-                ticker: account.ticker, institution: account.institution, balance: account.balance,
-                costBasis: account.costBasis, shares: account.shares, groupName: account.groupName, note: account.note,
-                investmentAccountName: account.investmentAccountName, isArchived: account.isArchived,
-                costStatus: account.category == .investment && !account.hasKnownCost ? "unknown" : account.costStatusRaw,
-                listedETF: account.isExchangeTradedFund, id: account.id, groupID: account.groupID,
-                investmentAccountID: account.investmentAccountID, customCategoryID: account.customCategoryID)
-            row.customCategoryName = definitions.first { $0.id == account.customCategoryID && $0.kind == .category }?.name ?? ""
-            row.symbolName = account.symbolName
-            row.brandHex = account.brandHex
-            row.fixedTypeName = account.fixedTypeName
-            row.fixedPurchasePrice = account.fixedPurchasePrice
-            row.fixedPurchaseDate = account.fixedPurchaseDate
-            row.counterparty = account.counterparty
-            row.occurrenceDate = account.occurrenceDate
-            row.dueDate = account.dueDate
-            row.dueDayOfMonth = account.dueDayOfMonth
-            row.obligationKind = account.obligationKind
-            row.disposedAt = account.disposedAt
-            row.artworkID = account.artworkID
-            row.productID = account.productID
-            row.cardSource = account.cardSource
-            row.holdingCheckedAt = account.holdingCheckedAt
-            return row
-        }
-        return exportRows(rows, definitions: definitions)
-    }
-
-    static func exportRows(_ rows: [CSVAccountRow], definitions: [CSVDefinition] = []) -> String {
-        var lines = [header]
-        for definition in definitions {
-            let values = [
-                "type": definition.kind.rawValue, "name": definition.name, "id": definition.id.uuidString,
-                "scope": definition.scope, "sortOrder": String(definition.order),
-                "symbolName": definition.symbol, "brandHex": definition.color,
-                "archived": definition.archived ? "1" : "0",
-                "legacyGroupID": definition.legacyGroupID?.uuidString ?? ""
-            ]
-            lines.append(header.map { values[$0] ?? "" })
-        }
-        for row in rows {
-            var columns = [
-                "account", row.name, row.category.rawValue, row.subType.rawValue, row.ticker, row.institution,
-                number(row.balance), row.costStatus == "unknown" ? "" : number(row.costBasis), number(row.shares),
-                row.groupName, row.investmentAccountName, row.note, row.isArchived ? "1" : "0",
-                row.costStatus, row.listedETF ? "1" : "0"
-            ]
-            columns += [row.id?.uuidString ?? "", row.groupID?.uuidString ?? "",
-                        row.investmentAccountID?.uuidString ?? "", row.customCategoryID?.uuidString ?? "",
-                        row.customCategoryName, row.symbolName, row.brandHex, "", "", ""]
-            columns += [row.fixedTypeName ?? "", row.fixedPurchasePrice.map(number) ?? "",
-                        dateText(row.fixedPurchaseDate), row.counterparty ?? "", dateText(row.occurrenceDate),
-                        dateText(row.dueDate), row.dueDayOfMonth.map { String($0) } ?? ""]
-            columns += [row.obligationKind ?? "", dateText(row.disposedAt), row.artworkID ?? "",
-                        row.productID ?? "", row.cardSource ?? "", dateText(row.holdingCheckedAt)]
-            lines.append(columns)
-        }
-        let body = lines.map { $0.map(CSVCodec.escape).joined(separator: ",") }.joined(separator: "\r\n")
-        return "\u{FEFF}" + body + "\r\n"
     }
 
     static func hasValidHeader(_ text: String) -> Bool {
@@ -337,13 +254,6 @@ enum CSVService {
             account.holdingCheckedAt = row.holdingCheckedAt
             return account
         }
-    }
-
-    private static func dateText(_ date: Date?) -> String { date?.ISO8601Format() ?? "" }
-
-    private static func number(_ value: Double) -> String {
-        if let whole = Int64(exactly: value) { return String(whole) }
-        return String(value)
     }
 
     private static func symbolName(for row: CSVAccountRow) -> String {

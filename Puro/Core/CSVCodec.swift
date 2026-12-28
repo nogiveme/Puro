@@ -1,17 +1,7 @@
 import Foundation
 
-/// 最小但健壮的 CSV 编解码：支持引号、转义引号、字段内逗号/换行、CRLF 与 UTF-8 BOM。
+/// CSV 解析：支持引号、转义引号、字段内逗号/换行、CRLF 与 UTF-8 BOM。
 enum CSVCodec {
-
-    static func escape(_ field: String) -> String {
-        let needsQuoting = field.contains(",")
-            || field.contains("\"")
-            || field.contains("\n")
-            || field.contains("\r")
-        guard needsQuoting else { return field }
-        let escaped = field.replacingOccurrences(of: "\"", with: "\"\"")
-        return "\"\(escaped)\""
-    }
 
     static func parse(text: String) -> [[String]] {
         // 按 Unicode 标量而不是 Character 迭代：Swift 会把 CRLF 当成单个字素。

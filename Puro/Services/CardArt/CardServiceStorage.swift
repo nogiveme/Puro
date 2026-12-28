@@ -93,8 +93,7 @@ struct CardServiceStorage: Sendable {
 
     func prune(keeping manifests: [CardServiceManifest], images allowed: Set<String>) {
         let keys = Set(manifests.flatMap { release in
-            [release.catalog.sha256, release.recognition?.vectors.sha256, release.recognition?.regions.sha256]
-                .compactMap { $0 }
+            [release.catalog.sha256, release.recognition.vectors.sha256]
         })
         for item in contents(directory) where item.url.lastPathComponent != stateFile.lastPathComponent
             && !keys.contains(item.url.lastPathComponent) {

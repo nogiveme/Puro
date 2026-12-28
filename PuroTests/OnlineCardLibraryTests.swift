@@ -52,7 +52,7 @@ private struct TestCardRelease {
 
     func makeBundle() async throws -> URL {
         let files = ["manifest": try await release(), "catalog": await server.object("catalog.json")!,
-                     "vectors": await server.object("vectors.f16")!, "regions": await server.object("regions.u8")!]
+                     "vectors": await server.object("vectors.f16")!]
         let url = directory.appendingPathComponent("CardArtIndex.plist")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try PropertyListEncoder().encode(files).write(to: url)
@@ -60,7 +60,7 @@ private struct TestCardRelease {
     }
 
     func release(issued: Int = 0, revoke: Bool = false, incompatible: Bool = false,
-                 regionValue: UInt8 = 80) async throws -> Data {
+                 axis: Int? = 0) async throws -> Data {
         func file(_ name: String, _ data: Data) -> [String: Any] {
             ["name": name, "bytes": data.count, "sha256": CardDigest.of(data)]
         }
@@ -69,21 +69,18 @@ private struct TestCardRelease {
         let choice = CardArtChoice(artworkID: Self.artworkID, productID: UUID().uuidString,
                                    issuer: "测试银行", name: "联调", organization: "", tier: "",
                                    isCredit: false, isPortrait: false)
-        let row: [String: Any] = ["artworkID": Self.artworkID, "review": false,
+        let row: [String: Any] = ["artworkID": Self.artworkID,
             "choices": [try JSONSerialization.jsonObject(with: JSONEncoder().encode(choice))],
             "thumb": image, "display": image]
         let catalog = try JSONSerialization.data(withJSONObject: [row])
         var vectors = Data(repeating: 0, count: CardIndex.dimension * 2)
-        vectors[1] = 0x3c // Little-endian Float16(1).
-        let regions = Data(repeating: regionValue, count: CardIndex.regionCount)
+        if let axis { vectors[axis * 2 + 1] = 0x3c } // Little-endian Float16(1).
         let recognition: [String: Any] = [
             "model": incompatible ? "other" : CardIndex.checkpoint, "preprocess": CardIndex.preprocessing,
-            "dimension": CardIndex.dimension, "thresholdVersion": "0123456789ab",
-            "thresholds": ["minimum": 0.65, "automatic": 0.96, "margin": 0.25, "regionWeight": 0],
-            "vectors": file("vectors.f16", vectors), "regions": file("regions.u8", regions)]
+            "dimension": CardIndex.dimension, "vectors": file("vectors.f16", vectors)]
         let start = Int(now.timeIntervalSince1970) + issued
         let fields: [String: Any] = [
-            "format": 2, "releaseID": UUID().uuidString, "visibility": "approved",
+            "format": 3, "releaseID": UUID().uuidString, "visibility": "approved",
             "issuedAt": start, "expiresAt": start + 3600, "count": 1,
             "catalog": file("catalog.json", catalog), "recognition": recognition,
             "revokedArtworkIDs": revoke ? [Self.artworkID] : [], "revokedHashes": [String]()]
@@ -94,7 +91,6 @@ private struct TestCardRelease {
         await server.serve("manifest.json", envelope)
         await server.serve("catalog.json", revoke ? Data() : catalog)
         await server.serve("vectors.f16", vectors)
-        await server.serve("regions.u8", regions)
         await server.serve(CardDigest.of(Self.jpeg) + ".jpg", Self.jpeg)
         return envelope
     }
@@ -110,7 +106,7 @@ final class OnlineCardLibraryTests: XCTestCase {
         XCTAssertEqual(config.publicKey.count, 32)
         let url = try XCTUnwrap(Bundle.main.url(forResource: "CardArtIndex", withExtension: "plist"))
         let seed = try BundledCardIndex(url: url, key: config.publicKey, now: .now)
-        XCTAssertEqual(seed.resources.count, 3)
+        XCTAssertEqual(seed.resources.count, 2)
         let all = seed.catalog.catalog.groups.flatMap(\.choices)
         let debit = seed.catalog.catalog.search("", kind: .debit, limit: all.count)
         let credit = seed.catalog.catalog.search("", kind: .credit, limit: all.count)
@@ -125,7 +121,7 @@ final class OnlineCardLibraryTests: XCTestCase {
         let index = try await library.recognitionIndex()
         XCTAssertEqual(index.groups.count, seed.catalog.entries.count)
         XCTAssertEqual(index.groups.flatMap(\.choices), all)
-        for name in ["r2.env", "signing.pem", "cards.sqlite3", "vectors.f16", "regions.u8"] {
+        for name in ["r2.env", "signing.pem", "cards.sqlite3", "vectors.f16"] {
             XCTAssertNil(Bundle.main.url(forResource: name, withExtension: nil))
         }
     }
@@ -142,7 +138,6 @@ final class OnlineCardLibraryTests: XCTestCase {
         let index = try await library.recognitionIndex()
         XCTAssertEqual(index.groups.count, 1)
         XCTAssertEqual(index.vectors.first, 1)
-        XCTAssertEqual(index.regions.first, 80)
         let requests = await offline.requests
         XCTAssertTrue(requests.allSatisfy { $0.url.lastPathComponent == "manifest.json" })
         XCTAssertEqual(fixture.storage.indexBytes, 0)
@@ -155,8 +150,8 @@ final class OnlineCardLibraryTests: XCTestCase {
         let url = try await fixture.makeBundle()
         let library = fixture.library(bundledIndex: url)
         let initial = await library.status()
-        _ = try await fixture.release(issued: 1, regionValue: 81)
-        await fixture.server.serve("regions.u8", Data())
+        _ = try await fixture.release(issued: 1, axis: 1)
+        await fixture.server.serve("vectors.f16", Data())
         do {
             try await library.refresh()
             XCTFail("Partial release was accepted")
@@ -173,6 +168,24 @@ final class OnlineCardLibraryTests: XCTestCase {
         XCTAssertNil(revoked)
     }
 
+    func testSignedZeroVectorDoesNotDisplaceWorkingIndex() async throws {
+        let fixture = TestCardRelease()
+        defer { fixture.cleanup() }
+        let url = try await fixture.makeBundle()
+        let library = fixture.library(bundledIndex: url)
+        let initial = await library.status()
+        _ = try await fixture.release(issued: 1, axis: nil)
+        do {
+            try await library.refresh()
+            XCTFail("Invalid embedding was accepted")
+        } catch CardServiceError.invalid {}
+        let preserved = await library.status()
+        XCTAssertEqual(preserved.releaseID, initial.releaseID)
+        let offline = fixture.library(transport: MockCardServer(), bundledIndex: url)
+        let restored = try await offline.recognitionIndex()
+        XCTAssertEqual(restored.vectors.first, 1)
+    }
+
     func testRefreshReusesBundledFeaturesAndRestoresUpdatedIndexOffline() async throws {
         let fixture = TestCardRelease()
         defer { fixture.cleanup() }
@@ -181,17 +194,17 @@ final class OnlineCardLibraryTests: XCTestCase {
         try await library.refresh()
         let first = await fixture.server.requests
         XCTAssertEqual(first.map(\.url.lastPathComponent), ["manifest.json"])
-        _ = try await fixture.release(issued: 1, regionValue: 81)
+        _ = try await fixture.release(issued: 1, axis: 1)
         try await library.refresh()
         let updates = await fixture.server.requests
-        XCTAssertEqual(updates.dropFirst().map(\.url.lastPathComponent), ["manifest.json", "catalog.json", "regions.u8"])
+        XCTAssertEqual(updates.dropFirst().map(\.url.lastPathComponent), ["manifest.json", "catalog.json", "vectors.f16"])
         let offline = MockCardServer()
         let restored = fixture.library(transport: offline, bundledIndex: url)
         let updated = try await restored.recognitionIndex()
-        XCTAssertEqual(updated.regions.first, 81)
+        XCTAssertEqual(updated.vectors[1], 1)
         let expired = fixture.library(time: fixture.now.addingTimeInterval(7200), transport: offline, bundledIndex: url)
         let baseline = try await expired.recognitionIndex()
-        XCTAssertEqual(baseline.regions.first, 80)
+        XCTAssertEqual(baseline.vectors.first, 1)
     }
 
     func testLazyDownloadsCoalescingAndOfflineReuse() async throws {
@@ -211,9 +224,10 @@ final class OnlineCardLibraryTests: XCTestCase {
         XCTAssertEqual(a, b)
         XCTAssertEqual(a, TestCardRelease.jpeg)
         let index = try await library.recognitionIndex()
-        XCTAssertFalse(index.allowAutomatic)
+        XCTAssertEqual(index.vectors.count, 512)
         let requests = await fixture.server.requests
-        XCTAssertEqual(requests.count, 5)
+        XCTAssertEqual(requests.count, 4)
+        XCTAssertTrue(requests.contains { $0.url.path.hasPrefix("/v1/card-art/images/") })
         XCTAssertTrue(requests.allSatisfy { $0.wifiOnly && $0.url.query == nil })
         XCTAssertEqual(requests.filter { $0.url.pathExtension == "jpg" }.count, 1)
 
@@ -229,21 +243,24 @@ final class OnlineCardLibraryTests: XCTestCase {
         XCTAssertGreaterThan(fixture.storage.indexBytes, 0)
     }
 
-    func testIncompatibleModelStillAllowsSearchAndConditionalRefresh() async throws {
+    func testIncompatibleModelCannotReplaceCatalog() async throws {
         let fixture = TestCardRelease()
         defer { fixture.cleanup() }
-        _ = try await fixture.release(incompatible: true)
+        _ = try await fixture.release()
         let library = fixture.library()
-        let snapshot = try await library.snapshot()
-        XCTAssertEqual(snapshot.catalog.search("银行", kind: .debit, limit: 40).count, 1)
+        let valid = try await library.snapshot()
+        _ = try await fixture.release(issued: 1, incompatible: true)
         do {
-            _ = try await library.recognitionIndex()
+            try await library.refresh()
             XCTFail("Unknown model was accepted")
         } catch CardArtFailure.incompatible {}
+        let current = await library.cachedSnapshot()
+        XCTAssertEqual(current?.manifest.releaseID, valid.manifest.releaseID)
+        XCTAssertEqual(current?.catalog.search("银行", kind: .debit, limit: 40).count, 1)
         await fixture.server.useNotModified()
         try await library.refresh()
         let requests = await fixture.server.requests
-        XCTAssertEqual(requests.count, 3)
+        XCTAssertEqual(requests.count, 4)
         XCTAssertEqual(requests.last?.etag, "\"v1\"")
     }
 

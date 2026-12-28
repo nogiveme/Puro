@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 import UniformTypeIdentifiers
-import UIKit
+import CloudKit
 
 /// 外观、记账、隐私和数据交换。
 struct SettingsView: View {
@@ -12,28 +12,20 @@ struct SettingsView: View {
     @Environment(ExchangeRateStore.self) private var exchangeRates
     @State private var csvPreview: CSVImportPreview?
     @State private var importResult: String?
-    @State private var showDataActions = false
 
     @AppStorage(SettingsKey.appearanceMode) private var appearance: AppearanceMode = .system
     @AppStorage(SettingsKey.fontSize) private var fontSize: AppFontSize = .system
     @AppStorage(SettingsKey.currencyCode) private var currency: AppCurrency = .cny
     @AppStorage(SettingsKey.accentTheme) private var accentRaw: String?
     @AppStorage(SettingsKey.privacyLockEnabled) private var privacyLockEnabled = true
-    @AppStorage(SettingsKey.redUpGreenDown) private var redUpGreenDown = false
+    @AppStorage(SettingsKey.redUpGreenDown) private var redUpGreenDown = ChangePalette.defaultRedUpGreenDown
 
-    @State private var exportedFile: ExportedCSV?
     @State private var showThemes = false
     @State private var isImporting = false
     @State private var alertMessage = ""
     @State private var isShowingAlert = false
 
     private var accentTheme: AccentTheme { .stored(accentRaw) }
-
-    private var sharedStoreConfigured: Bool {
-        FileManager.default.containerURL(
-            forSecurityApplicationGroupIdentifier: AppGroup.identifier
-        ) != nil
-    }
 
     var body: some View {
         ScrollView {
@@ -62,18 +54,9 @@ struct SettingsView: View {
         }
         .sheet(isPresented: $showThemes) {
             themePicker
-                .presentationDetents([.height(380), .large])
+                .presentationDetents([.height(240), .large])
                 .presentationCornerRadius(Theme.Radius.sheet)
                 .presentationBackground(Color.appBackground)
-        }
-        .sheet(item: $exportedFile) { file in
-            ShareSheet(items: [file.url])
-        }
-        .confirmationDialog("导入与导出", isPresented: $showDataActions) {
-            Button("从 CSV 导入") { isImporting = true }
-            Button("导出 CSV") { exportCSV() }
-        } message: {
-            Text("导出账户明细、估值和分类定义，不包含流水、卡片照片或识别记录。")
         }
         .sheet(item: $csvPreview, onDismiss: {
             if let importResult {
@@ -120,31 +103,39 @@ struct SettingsView: View {
         }
     }
 
+    private func themeSwatch(_ theme: AccentTheme, size: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.25, style: .continuous)
+        return shape.fill(theme.swatch)
+            .overlay(shape.strokeBorder(Color.primary.opacity(0.15)))
+            .frame(width: size, height: size)
+    }
+
     private var themePicker: some View {
         NavigationStack {
-            List(AccentTheme.allCases) { theme in
-                Button {
-                    accentRaw = theme.rawValue
-                } label: {
-                    HStack(spacing: 14) {
-                        RoundedRectangle(cornerRadius: 9)
-                            .fill(theme.swatch)
-                            .frame(width: 32, height: 32)
-                            .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.primary.opacity(0.12)))
-                        Text(theme.title).foregroundStyle(Color.appPrimaryText)
-                        Spacer()
-                        if theme == accentTheme {
-                            Image(systemName: "checkmark").foregroundStyle(accent)
+            ScrollView {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 16) {
+                    ForEach(AccentTheme.allCases) { theme in
+                        Button {
+                            accentRaw = theme.rawValue
+                        } label: {
+                            themeSwatch(theme, size: 48)
+                                .padding(5)
+                                .overlay {
+                                    if theme == accentTheme {
+                                        RoundedRectangle(cornerRadius: 17, style: .continuous)
+                                            .strokeBorder(Color.appPrimaryText, lineWidth: 2)
+                                    }
+                                }
+                                .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text(theme.title))
+                        .accessibilityAddTraits(theme == accentTheme ? .isSelected : [])
                     }
-                    .frame(minHeight: 54)
-                    .contentShape(Rectangle())
                 }
-                .accessibilityAddTraits(theme == accentTheme ? .isSelected : [])
-                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-                .listRowBackground(Color.appCard)
+                .frame(maxWidth: 300)
+                .padding(.vertical, 20)
             }
-            .scrollContentBackground(.hidden)
             .appScreenBackground()
             .navigationTitle("外观与主题")
             .navigationBarTitleDisplayMode(.inline)
@@ -162,10 +153,14 @@ struct SettingsView: View {
                 showThemes = true
             } label: {
                 SettingsRow(symbol: "paintbrush", title: "外观与主题") {
-                    SettingsDisclosure(value: accentTheme.title)
+                    HStack(spacing: 6) {
+                        themeSwatch(accentTheme, size: 24)
+                        SettingsDisclosure()
+                    }
                 }
             }
             .buttonStyle(.plain)
+            .accessibilityValue(Text(accentTheme.title))
 
             SettingsDivider()
 
@@ -211,7 +206,10 @@ struct SettingsView: View {
                 CurrencySelectionView(currency: $currency)
             } label: {
                 SettingsRow(symbol: "yensign.circle", title: "主币种") {
-                    SettingsDisclosure(value: currency.settingsLabel)
+                    HStack(spacing: 6) {
+                        CurrencyLabel(currency: currency).foregroundStyle(Color.appSecondaryText)
+                        SettingsDisclosure()
+                    }
                 }
             }
             .buttonStyle(.plain)
@@ -245,7 +243,7 @@ struct SettingsView: View {
             if exchangeRates.refreshFailed && exchangeRates.rate(for: currency) != nil {
                 Text("刷新失败，正在使用上次的汇率。")
             }
-            Text("当前和历史金额均按 Frankfurter 参考汇率折算。记账和 CSV 导入导出仍使用人民币。")
+            Text("当前和历史金额均按 Frankfurter 参考汇率折算。记账和 CSV 导入仍使用人民币。")
         }
         .font(.caption)
         .foregroundStyle(Color.appSecondaryText)
@@ -254,10 +252,6 @@ struct SettingsView: View {
 
     private var accountingCard: some View {
         SettingsCard {
-            Button { router.push(.capture) } label: {
-                SettingsRow(symbol: "viewfinder", title: "智能识别与记账") { SettingsDisclosure() }
-            }
-            SettingsDivider()
             Button { router.push(.recurringRules) } label: {
                 SettingsRow(symbol: "calendar", title: "自动记账与提醒") { SettingsDisclosure() }
             }
@@ -284,43 +278,22 @@ struct SettingsView: View {
         SettingsCard {
             CardLibraryButton(settingsRow: true)
             SettingsDivider()
-            Button { showDataActions = true } label: {
-                SettingsRow(symbol: "arrow.left.arrow.right", title: "导入与导出") { SettingsDisclosure() }
+            Button { isImporting = true } label: {
+                SettingsRow(symbol: "square.and.arrow.down", title: "导入 CSV") { SettingsDisclosure() }
             }
             SettingsDivider()
             NavigationLink {
-                Form {
-                    Section("iCloud") {
-                        LabeledContent("共享容器", value: sharedStoreConfigured ? "已配置" : "未配置")
-                        if ModelContainerFactory.sharedStoreUnavailable {
-                            Text("共享账本暂不可用，重启后再检查。")
-                        }
-                    }
-                    Section("CSV") {
-                        Text("CSV 用于交换当前明细与分类，不含历史流水，无法恢复完整账本。")
-                    }
-                }
-                .navigationTitle("同步与备份")
+                CloudSyncView()
             } label: {
-                SettingsRow(symbol: "square.3.layers.3d", title: "同步与备份") { SettingsDisclosure() }
+                SettingsRow(symbol: "icloud", title: "同步与备份") {
+                    SettingsDisclosure(value: "iCloud")
+                }
             }
         }
         .buttonStyle(.plain)
     }
 
     // MARK: CSV
-
-    private func exportCSV() {
-        let name = "Puro-\(Self.fileStamp()).csv"
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
-        do {
-            let csv = try CSVService.export(context: context)
-            try Data(csv.utf8).write(to: url, options: .atomic)
-            exportedFile = ExportedCSV(url: url)
-        } catch {
-            presentAlert("导出失败：\(error.localizedDescription)")
-        }
-    }
 
     private func importCSV(at url: URL) {
         let scoped = url.startAccessingSecurityScopedResource()
@@ -345,28 +318,41 @@ struct SettingsView: View {
         alertMessage = message
         isShowingAlert = true
     }
-
-    private static func fileStamp() -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyyMMdd-HHmm"
-        return formatter.string(from: Date())
-    }
 }
 
-private struct ExportedCSV: Identifiable {
-    let id = UUID()
-    let url: URL
-}
+private struct CloudSyncView: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var status = "正在检查…"
 
-private struct ShareSheet: UIViewControllerRepresentable {
-    let items: [Any]
-
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("iCloud 同步", value: status)
+            } footer: {
+                Text("请在系统设置中确认已登录 Apple 账户，并为 Puro 开启 iCloud。")
+            }
+        }
+        .navigationTitle("同步与备份")
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            guard !ModelContainerFactory.sharedStoreUnavailable,
+                  FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: AppGroup.identifier) != nil
+            else {
+                status = "暂不可用"
+                return
+            }
+            let account = try? await CKContainer(identifier: AppGroup.cloudKitContainer).accountStatus()
+            guard !Task.isCancelled else { return }
+            switch account {
+            case .available: status = "账户可用"
+            case .noAccount: status = "未登录"
+            case .restricted: status = "受限"
+            case .temporarilyUnavailable: status = "暂不可用"
+            default: status = "状态未知"
+            }
+        }
     }
-
-    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
 
 #Preview {

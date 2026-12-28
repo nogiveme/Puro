@@ -12,7 +12,7 @@ struct TrendAndReportView: View {
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
     @Query private var captured: [CaptureEntry]
     @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
-    @AppStorage(SettingsKey.redUpGreenDown) private var redUpGreenDown = false
+    @AppStorage(SettingsKey.redUpGreenDown) private var redUpGreenDown = ChangePalette.defaultRedUpGreenDown
 
     @State private var range: TrendRange = .month3
     @State private var selectedDate: Date?

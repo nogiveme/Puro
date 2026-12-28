@@ -9,6 +9,7 @@ private extension CardArtChoice {
 
 struct CardReviewView: View {
     let candidates: [CardCandidate]
+    let kindConflict: Bool
     let choose: (CardSelection) -> Void
     let rescan: () -> Void
     let manual: () -> Void
@@ -20,7 +21,7 @@ struct CardReviewView: View {
     @Environment(\.appAccent) private var accent
 
     private var current: CardCandidate? {
-        candidates.first { $0.id == artwork } ?? candidates.first
+        candidates.first { $0.id == artwork } ?? (kindConflict ? nil : candidates.first)
     }
 
     private var confirmed: CardSelection? {
@@ -34,6 +35,10 @@ struct CardReviewView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("哪一张是你的卡？").appFont(24, weight: .bold)
+                    if kindConflict {
+                        Text("最相似的卡面属于另一种卡片类型，请先核对借记卡或信用卡。")
+                            .appFont(14).foregroundStyle(.orange)
+                    }
                     Text("找到了 \(candidates.count) 张相似卡面，请核对颜色和版次。")
                         .appFont(14).foregroundStyle(Color.appSecondaryText)
                         .padding(.bottom, 8)

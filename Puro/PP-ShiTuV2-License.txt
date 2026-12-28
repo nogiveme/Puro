@@ -1,12 +1,11 @@
-DINOv2 (ViT-S/14) by Meta AI
-Copyright (c) Meta Platforms, Inc. and affiliates.
-Source: https://huggingface.co/facebook/dinov2-small/tree/ed25f3a31f01632728cabb09d1542f84ab7b0056
-Original safetensors SHA-256: ae1e99fcefd534ed978cdeb8326f08030c96e28b7a81ffcbc98a857c84d14be1
+PP-ShiTuV2 (PPLCNetV2_base_ShiTu) by PaddlePaddle
+Source: https://github.com/PaddlePaddle/PaddleClas/tree/release/2.6
+ONNX conversion: https://github.com/DEEPX-AI/dx-modelzoo
+Model: pp-shituv2-feature-extraction_224x224
+ONNX SHA-256: 6253fdc9da6af4b66e4339aa8868e2710bf39cac4de60d64f4f2999930c0ac32
 
-Modified by Puro for offline visual search. Fixed the positional grid at 224 x 224,
-added RGB normalization and L2 normalization of the CLS vector, removed unused
-outputs and converted model weights and operations to a Core ML float16 program.
-Reproduction script: Scripts/card_art/encoder.py
+Modified by Puro for on-device visual retrieval. Added RGB normalization
+and NHWC input, converted the feature extractor to an FP16 Core ML program.
 
 
                                  Apache License

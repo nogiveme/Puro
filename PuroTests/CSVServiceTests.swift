@@ -2,7 +2,7 @@ import XCTest
 import SwiftData
 @testable import Puro
 
-/// Phase 4：CSV 编解码与导入。
+/// CSV 解析与导入。
 @MainActor
 final class CSVServiceTests: XCTestCase {
 
@@ -14,8 +14,8 @@ final class CSVServiceTests: XCTestCase {
         return container.mainContext
     }
 
-    func testExportStartsWithBOMAndHeader() {
-        let csv = CSVService.exportRows([
+    func testLegacyFixtureStartsWithBOMAndHeader() {
+        let csv = CSVFixture.make([
             CSVAccountRow(name: "招行", category: .liquid, balance: 42_500)
         ])
         XCTAssertTrue(csv.hasPrefix("\u{FEFF}"))
@@ -29,7 +29,7 @@ final class CSVServiceTests: XCTestCase {
             institution: "备注\n第二行",
             balance: 1_234.56
         )
-        let csv = CSVService.exportRows([row])
+        let csv = CSVFixture.make([row])
         let parsed = CSVService.parse(text: csv)
         XCTAssertEqual(parsed.count, 1)
         XCTAssertEqual(parsed.first?.name, row.name)
@@ -49,7 +49,7 @@ final class CSVServiceTests: XCTestCase {
 
     func testImportAccountsPersistsAndRefreshesSnapshot() throws {
         let context = try makeContext()
-        let csv = CSVService.exportRows([
+        let csv = CSVFixture.make([
             CSVAccountRow(name: "导入现金", category: .liquid, balance: 1_000),
             CSVAccountRow(
                 name: "导入基金",
@@ -104,7 +104,7 @@ final class CSVServiceTests: XCTestCase {
     }
 
     func testNumberFormatting() {
-        let csv = CSVService.exportRows([
+        let csv = CSVFixture.make([
             CSVAccountRow(name: "整数", balance: 42_500),
             CSVAccountRow(name: "小数", balance: 12.34),
         ])
@@ -113,7 +113,7 @@ final class CSVServiceTests: XCTestCase {
     }
 
     func testArchivedFlagRoundTrips() {
-        let csv = CSVService.exportRows([
+        let csv = CSVFixture.make([
             CSVAccountRow(name: "旧卡", category: .liquid, balance: 0, isArchived: true)
         ])
         let parsed = CSVService.parse(text: csv)
@@ -128,7 +128,7 @@ final class CSVServiceTests: XCTestCase {
     }
 
     func testInvestmentAccountColumnRoundTrips() {
-        let csv = CSVService.exportRows([
+        let csv = CSVFixture.make([
             CSVAccountRow(
                 name: "贵州茅台",
                 category: .investment,

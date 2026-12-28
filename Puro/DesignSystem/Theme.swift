@@ -64,8 +64,10 @@ extension Color {
 
 // MARK: - Change colors
 
-/// 涨跌配色：默认绿涨红跌，可在设置里切换为 A 股习惯的红涨绿跌。
+/// 涨跌配色：默认红涨绿跌，可在设置里切换。
 enum ChangePalette {
+    static let defaultRedUpGreenDown = true
+
     static func tint(for value: Double, redUpGreenDown: Bool) -> Color {
         let isUp = value >= 0
         if redUpGreenDown {

@@ -46,7 +46,7 @@ final class CardScanModel {
     enum Screen {
         case preparing, camera, reading, album, catalog
         case realign(ScanGuidance)
-        case review([CardCandidate])
+        case review([CardCandidate], kindConflict: Bool)
         case message(CardScanIssue)
     }
 
@@ -56,7 +56,6 @@ final class CardScanModel {
     private(set) var hasTorch = false
     private(set) var torchOn = false
     let kind: CardKind
-    var suggestion: CardSelection?
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var generation = UUID()
     @ObservationIgnored private var retrying = false
@@ -70,7 +69,6 @@ final class CardScanModel {
         work = nil
         camera?.stop()
         camera = nil
-        suggestion = nil
         hasTorch = false
         torchOn = false
         progress = CardCaptureProgress(guidance: .align)
@@ -188,10 +186,7 @@ final class CardScanModel {
                 work = nil
                 let candidates = CardCandidate.grouped(result.choices)
                 guard !candidates.isEmpty else { screen = .message(.unknown); return }
-                screen = .review(Array(candidates.prefix(3)))
-                if result.automatic, result.choices.count == 1, let product = result.choices.first {
-                    suggestion = CardSelection(product)
-                }
+                screen = .review(candidates, kindConflict: result.kindConflict)
             } catch {
                 guard let self, self.generation == token else { return }
                 work = nil

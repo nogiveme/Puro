@@ -201,7 +201,7 @@ final class AssetOrganizationTests: XCTestCase {
         archived.disposedAt = stamp
         for account in [cash, item, debt, stock, archived] { source.insert(account) }
         try source.save()
-        let csv = try CSVService.export(context: source)
+        let csv = try CSVFixture.make(context: source)
         let plan = try CSVService.preview(text: csv, context: target)
         XCTAssertTrue(plan.canSave, plan.issues.joined(separator: " "))
         XCTAssertEqual(plan.additions.count, 5)
@@ -258,7 +258,7 @@ final class AssetOrganizationTests: XCTestCase {
         XCTAssertThrowsError(try CSVService.importAccounts(from: csv, context: context))
         let group = try AssetOrganization.editGroup(nil, name: "个人", scope: GroupScope(category: .liquid), in: context)
         try context.save()
-        let invalid = CSVService.exportRows([CSVAccountRow(name: "相机", category: .fixed, balance: 80,
+        let invalid = CSVFixture.make([CSVAccountRow(name: "相机", category: .fixed, balance: 80,
                                                           groupID: group.id)])
         XCTAssertFalse(try CSVService.preview(text: invalid, context: context).canSave)
         XCTAssertThrowsError(try CSVService.importAccounts(from: invalid, context: context))
@@ -273,11 +273,11 @@ final class AssetOrganizationTests: XCTestCase {
                                     groupName: "旧组", investmentAccountName: "旧券商", id: UUID())
         var conflict = holding
         conflict.balance = 20
-        let duplicate = CSVService.exportRows([holding, conflict])
+        let duplicate = CSVFixture.make([holding, conflict])
         XCTAssertFalse(try CSVService.preview(text: duplicate, context: context).canSave)
         XCTAssertThrowsError(try CSVService.importAccounts(from: duplicate, context: context))
         let groups = (0..<2).map { CSVDefinition(kind: .group, id: UUID(), name: "旧组", order: $0) }
-        let csv = CSVService.exportRows([holding], definitions: groups)
+        let csv = CSVFixture.make([holding], definitions: groups)
         let plan = try CSVService.preview(text: csv, context: context)
         XCTAssertTrue(plan.canSave, plan.issues.joined(separator: " "))
         XCTAssertEqual(plan.additions, groups)
@@ -289,12 +289,5 @@ final class AssetOrganizationTests: XCTestCase {
         XCTAssertNil(restored.groupID)
         XCTAssertEqual(restored.investmentAccountName, "旧券商")
         XCTAssertEqual(restored.groupName, "旧组")
-    }
-
-    func testCurrencyLabelsRetainCodeAndSymbol() {
-        XCTAssertEqual(AppCurrency.cny.settingsLabel, "CNY ¥")
-        XCTAssertEqual(AppCurrency.usd.settingsLabel, "USD $")
-        XCTAssertEqual(AppCurrency.hkd.settingsLabel, "HKD HK$")
-        XCTAssertEqual(AppCurrency.chf.settingsLabel, "CHF")
     }
 }

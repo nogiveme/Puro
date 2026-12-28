@@ -68,18 +68,13 @@ struct CardServiceManifest: Decodable, Sendable {
         let model: String
         let preprocess: String
         let dimension: Int
-        let thresholdVersion: String
-        let thresholds: CardThresholds
-        let allowAutomatic: Bool?
         let vectors: CardResource
-        let regions: CardResource
 
         func compatible(count: Int) -> Bool {
             model == CardIndex.checkpoint && preprocess == CardIndex.preprocessing &&
-            dimension == CardIndex.dimension && thresholdVersion.utf8.count == 12 && thresholds.valid &&
+            dimension == CardIndex.dimension &&
             vectors.name == "vectors.f16" && vectors.bytes == count * CardIndex.dimension * 2 &&
-            regions.name == "regions.u8" && regions.bytes == count * CardIndex.regionCount &&
-            CardDigest.valid(vectors.sha256) && CardDigest.valid(regions.sha256)
+            CardDigest.valid(vectors.sha256)
         }
     }
 
@@ -96,7 +91,7 @@ struct CardServiceManifest: Decodable, Sendable {
     let expiresAt: Int64
     let count: Int
     let catalog: CardResource
-    let recognition: Recognition?
+    let recognition: Recognition
     let revokedArtworkIDs: Set<String>
     let revokedHashes: Set<String>
 
@@ -110,7 +105,7 @@ struct CardServiceManifest: Decodable, Sendable {
               let verifier = try? Curve25519.Signing.PublicKey(rawRepresentation: key),
               verifier.isValidSignature(signed.signature, for: signed.payload),
               let release = try? decoder.decode(Self.self, from: signed.payload),
-              release.format == 2, release.visibility == "approved",
+              release.format == 3, release.visibility == "approved",
               UUID(uuidString: release.releaseID) != nil,
               (1...30_000).contains(release.count),
               release.issuedAt > 0, Double(release.issuedAt) <= now.timeIntervalSince1970 + 300,
@@ -121,6 +116,9 @@ struct CardServiceManifest: Decodable, Sendable {
               release.revokedHashes.allSatisfy(CardDigest.valid),
               release.revokedArtworkIDs.allSatisfy({ UUID(uuidString: $0) != nil })
         else { throw CardServiceError.invalid }
+        guard release.recognition.compatible(count: release.count),
+              !release.revokedHashes.contains(release.recognition.vectors.sha256)
+        else { throw CardArtFailure.incompatible }
         guard allowExpired || release.expiry > now else { throw CardServiceError.expired }
         return release
     }
@@ -146,7 +144,6 @@ struct CardRendition: Decodable, Sendable {
 struct OnlineCardCatalog: Sendable {
     struct Entry: Decodable, Sendable {
         let artworkID: String
-        let review: Bool
         let choices: [CardArtChoice]
         let thumb: CardRendition
         let display: CardRendition
@@ -177,7 +174,7 @@ struct OnlineCardCatalog: Sendable {
             if let until = row.availableUntil { end = min(end, Date(timeIntervalSince1970: TimeInterval(until))) }
         }
         self.catalog = try CardCatalog(groups: rows.map {
-            CardArtGroup(artworkID: $0.artworkID, choices: $0.choices, review: $0.review)
+            CardArtGroup(artworkID: $0.artworkID, choices: $0.choices)
         })
         self.entries = rows
         self.manifest = manifest
@@ -199,18 +196,16 @@ struct BundledCardIndex: Sendable {
     init(url: URL, key: Data, now: Date) throws {
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
         let files = try PropertyListDecoder().decode([String: Data].self, from: data)
-        guard files.count == 4, let envelope = files["manifest"], let rows = files["catalog"],
-              let vectors = files["vectors"], let regions = files["regions"] else {
+        guard files.count == 3, let envelope = files["manifest"], let rows = files["catalog"],
+              let vectors = files["vectors"] else {
             throw CardServiceError.invalid
         }
         let manifest = try CardServiceManifest.verify(envelope, key: key, now: now, allowExpired: true)
-        guard let rec = manifest.recognition, rec.compatible(count: manifest.count),
-              !manifest.revokedHashes.contains(rec.vectors.sha256),
-              !manifest.revokedHashes.contains(rec.regions.sha256),
-              rec.vectors.matches(vectors), rec.regions.matches(regions) else {
+        let rec = manifest.recognition
+        guard rec.vectors.matches(vectors) else {
             throw CardServiceError.invalid
         }
         catalog = try OnlineCardCatalog(manifest: manifest, data: rows, bundled: true)
-        resources = [manifest.catalog.sha256: rows, rec.vectors.sha256: vectors, rec.regions.sha256: regions]
+        resources = [manifest.catalog.sha256: rows, rec.vectors.sha256: vectors]
     }
 }

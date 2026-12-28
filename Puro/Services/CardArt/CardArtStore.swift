@@ -17,13 +17,15 @@ struct CardFeatureModel {
     }
 
     func encode(_ pixels: [UInt8]) throws -> [Float] {
-        let input = try MLMultiArray(shape: [1, 224, 224, 3], dataType: .float32)
+        let edge = CardPixels.edge
+        let side = NSNumber(value: edge)
+        let input = try MLMultiArray(shape: [1, side, side, 3], dataType: .float32)
         guard pixels.count == input.count else { throw CardArtFailure.picture }
         input.withUnsafeMutableBufferPointer(ofType: Float.self) { buffer, strides in
-            for y in 0..<224 {
-                for x in 0..<224 {
+            for y in 0..<edge {
+                for x in 0..<edge {
                     let start = y * strides[1] + x * strides[2]
-                    for c in 0..<3 { buffer[start + c * strides[3]] = Float(pixels[(y * 224 + x) * 3 + c]) }
+                    for c in 0..<3 { buffer[start + c * strides[3]] = Float(pixels[(y * edge + x) * 3 + c]) }
                 }
             }
         }
@@ -87,13 +89,13 @@ actor CardArtStore {
     func match(_ image: CGImage, kind: CardKind) async throws -> CardArtMatch {
         let index = try await recognition()
         guard let model else { throw CardArtFailure.model }
-        var queries: [CardDescriptor] = []
+        var queries: [[Float]] = []
         for reversed in [false, true] {
             try Task.checkCancellation()
             let descriptor = try autoreleasepool {
                 let pixels = try CardPixels.prepare(image, reversed: reversed)
                 try Task.checkCancellation()
-                return CardDescriptor(embedding: try model.encode(pixels), regions: CardPixels.regions(pixels))
+                return try model.encode(pixels)
             }
             queries.append(descriptor)
         }
@@ -152,16 +154,12 @@ actor CardArtStore {
         let wifiOnly: Bool
         let count: Int
         let cacheBytes: Int64
-        let indexBytes: Int64
-        let releaseID: String?
-        let expiresAt: Date?
     }
 
     func details() async -> Details {
         let status = await service?.status()
         return Details(configured: service != nil, wifiOnly: wifiOnly,
-                       count: status?.count ?? 0, cacheBytes: status?.cacheBytes ?? 0,
-                       indexBytes: status?.indexBytes ?? 0, releaseID: status?.releaseID, expiresAt: status?.expiresAt)
+                       count: status?.count ?? 0, cacheBytes: status?.cacheBytes ?? 0)
     }
 
     private func changed() {

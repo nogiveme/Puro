@@ -41,13 +41,21 @@ enum AppCurrency: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    var settingsLabel: String {
-        rawValue == standaloneSymbol ? rawValue : rawValue + " " + standaloneSymbol
-    }
-
-    /// 瑞郎的字母符号和数字之间留不换行空格，单独展示符号时不留空格。
-    var standaloneSymbol: String {
-        symbol.trimmingCharacters(in: .whitespaces)
+    var flagAssetName: String {
+        switch self {
+        case .cny: "CurrencyFlagCN"
+        case .usd: "CurrencyFlagUS"
+        case .hkd: "CurrencyFlagHK"
+        case .eur: "CurrencyFlagEU"
+        case .jpy: "CurrencyFlagJP"
+        case .gbp: "CurrencyFlagGB"
+        case .sgd: "CurrencyFlagSG"
+        case .aud: "CurrencyFlagAU"
+        case .cad: "CurrencyFlagCA"
+        case .krw: "CurrencyFlagKR"
+        case .chf: "CurrencyFlagCH"
+        case .twd: "CurrencyFlagTW"
+        }
     }
 }
 

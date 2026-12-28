@@ -9,7 +9,7 @@ struct InvestmentView: View {
     @Query(sort: \InvestmentAccount.sortOrder) private var investmentAccounts: [InvestmentAccount]
     @Query(sort: \AssetGroup.sortOrder) private var allGroups: [AssetGroup]
     @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
-    @AppStorage(SettingsKey.redUpGreenDown) private var redUpGreenDown = false
+    @AppStorage(SettingsKey.redUpGreenDown) private var redUpGreenDown = ChangePalette.defaultRedUpGreenDown
 
     @State private var filter: InvestmentFilter = .all
     @State private var editorTarget: AccountEditorTarget?

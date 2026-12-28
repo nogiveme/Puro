@@ -145,7 +145,7 @@ final class HoldingsCaptureTests: XCTestCase {
     func testUnknownCostAndListedETFSurviveCSV() throws {
         let row = CSVAccountRow(name: "沪深300", category: .investment, subType: .fund, ticker: "510300",
                                 balance: 11500, costStatus: "unknown", listedETF: true)
-        let parsed = CSVService.parse(text: CSVService.exportRows([row]))
+        let parsed = CSVService.parse(text: CSVFixture.make([row]))
         let account = try XCTUnwrap(CSVService.makeAccounts(from: parsed, startingOrder: 0).first)
         XCTAssertTrue(account.usesExchangeQuotes)
         XCTAssertFalse(account.hasKnownCost)

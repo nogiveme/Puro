@@ -1,10 +1,21 @@
 import XCTest
+import UIKit
 @testable import Puro
 
 final class DisplayCurrencyTests: XCTestCase {
-    func testSettingsShowDistinctStandaloneSymbolsWithoutAmountSpacing() {
-        let symbols = AppCurrency.allCases.map(\.standaloneSymbol)
-        XCTAssertEqual(symbols, ["¥", "$", "HK$", "€", "JP¥", "£", "S$", "A$", "C$", "₩", "CHF", "NT$"])
+    @MainActor
+    func testCurrencyFlagAssets() {
+        let regions = ["CN", "US", "HK", "EU", "JP", "GB", "SG", "AU", "CA", "KR", "CH", "TW"]
+        XCTAssertEqual(AppCurrency.allCases.map(\.flagAssetName), regions.map { "CurrencyFlag" + $0 })
+        for currency in AppCurrency.allCases {
+            XCTAssertNotNil(UIImage(named: currency.flagAssetName), currency.rawValue)
+        }
+    }
+
+    func testAmountsKeepCurrencySymbols() {
+        XCTAssertEqual(AppCurrency.allCases.map(\.symbol), [
+            "¥", "$", "HK$", "€", "JP¥", "£", "S$", "A$", "C$", "₩", "CHF\u{00a0}", "NT$"
+        ])
         XCTAssertEqual(DisplayCurrency(.chf, rate: 1).formatted(50), "CHF\u{00a0}50")
     }
 

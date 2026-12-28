@@ -12,7 +12,7 @@ struct HomeOverviewView: View {
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
     @Query(sort: \DailySnapshot.day) private var snapshots: [DailySnapshot]
     @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
-    @AppStorage(SettingsKey.redUpGreenDown) private var redUpGreenDown = false
+    @AppStorage(SettingsKey.redUpGreenDown) private var redUpGreenDown = ChangePalette.defaultRedUpGreenDown
     @AppStorage(SettingsKey.currencyCode) private var currency: AppCurrency = .cny
     @Query(sort: \CustomAssetCategory.sortOrder) private var categories: [CustomAssetCategory]
     @State private var categoryEditor: CategoryEditRequest?

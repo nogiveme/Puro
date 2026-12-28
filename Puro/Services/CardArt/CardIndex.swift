@@ -25,9 +25,9 @@ struct CardArtChoice: Codable, Sendable, Identifiable, Hashable {
 }
 
 struct CardArtMatch: Sendable {
-    let automatic: Bool
+    let kindConflict: Bool
     let choices: [CardArtChoice]
-    static let none = CardArtMatch(automatic: false, choices: [])
+    static let none = CardArtMatch(kindConflict: false, choices: [])
 }
 
 enum CardArtFailure: LocalizedError {
@@ -47,25 +47,6 @@ enum CardArtFailure: LocalizedError {
 struct CardArtGroup: Sendable {
     let artworkID: String
     let choices: [CardArtChoice]
-    let review: Bool
-}
-
-struct CardThresholds: Decodable, Sendable {
-    let minimum: Float
-    let automatic: Float
-    let margin: Float
-    let regionWeight: Float
-
-    // A service release cannot lower the safety floor or enable untested reranking.
-    var valid: Bool {
-        (0.65...1).contains(minimum) && (max(minimum, 0.96)...1).contains(automatic)
-            && (0.25...1).contains(margin) && regionWeight == 0
-    }
-}
-
-struct CardDescriptor: Sendable {
-    let embedding: [Float]
-    let regions: [UInt8]
 }
 
 struct CardCatalog: Sendable {
@@ -118,35 +99,33 @@ struct CardCatalog: Sendable {
 }
 
 struct CardIndex: Sendable {
-    static let checkpoint = "dinov2-s14-224-ae1e99fcefd5-v1"
-    static let preprocessing = "rgb-bilinear-center-127-cw-v1"
-    static let dimension = 384
-    static let regionCount = 160
+    static let checkpoint = "pp-shituv2-lcnetv2-base-6253fdc9da6a"
+    static let preprocessing = "rgb-bilinear-stretch-224-cw-v1"
+    static let dimension = 512
+    // Candidate suggestions only. This is not a probability or an auto-accept threshold.
+    static let minimumSimilarity: Float = 0.5
 
     let groups: [CardArtGroup]
-    let thresholds: CardThresholds
     let vectors: [Float]
-    let regions: [UInt8]
-    let allowAutomatic: Bool
 
-    init(catalog: CardCatalog, thresholds: CardThresholds, vectors: [Float], regions: [UInt8],
-         allowAutomatic: Bool) throws {
+    init(catalog: CardCatalog, vectors: [Float]) throws {
         groups = catalog.groups
-        guard thresholds.valid, vectors.count == groups.count * Self.dimension,
-              regions.count == groups.count * Self.regionCount else { throw CardServiceError.invalid }
+        guard vectors.count == groups.count * Self.dimension else { throw CardServiceError.invalid }
+        // Restore unit length after FP16 storage before computing cosine similarities.
+        var normalized = vectors
         for i in groups.indices {
             let base = i * Self.dimension
-            let norm = vectors[base..<(base + Self.dimension)].reduce(Float(0)) { $0 + $1 * $1 }
+            let range = base..<(base + Self.dimension)
+            let norm = sqrt(vectors[range].reduce(Float(0)) { $0 + $1 * $1 })
             guard (0.995...1.005).contains(norm) else { throw CardServiceError.invalid }
+            for j in range { normalized[j] /= norm }
         }
-        self.thresholds = thresholds
-        self.vectors = vectors
-        self.regions = regions
-        self.allowAutomatic = allowAutomatic
+        self.vectors = normalized
     }
 
     static func decodeVectors(_ data: Data) -> [Float] {
-        data.withUnsafeBytes { bytes in
+        guard data.count.isMultiple(of: 2) else { return [] }
+        return data.withUnsafeBytes { bytes in
             var result = [Float]()
             result.reserveCapacity(data.count / 2)
             for i in stride(from: 0, to: data.count, by: 2) {
@@ -157,38 +136,32 @@ struct CardIndex: Sendable {
         }
     }
 
-    func match(_ queries: [CardDescriptor], kind: CardKind) throws -> CardArtMatch {
+    func match(_ queries: [[Float]], kind: CardKind) throws -> CardArtMatch {
         guard !queries.isEmpty, queries.allSatisfy({
-            $0.embedding.count == Self.dimension && $0.regions.count == Self.regionCount &&
-            (0.99...1.01).contains($0.embedding.reduce(0) { $0 + $1 * $1 })
+            $0.count == Self.dimension && (0.99...1.01).contains($0.reduce(Float(0)) { $0 + $1 * $1 })
         }) else { throw CardArtFailure.picture }
 
-        // Score both orientations once per distinct artwork.
         var best = [Float](repeating: -2, count: groups.count)
-        var rotation = [Int](repeating: 0, count: groups.count)
-        for (q, descriptor) in queries.enumerated() {
+        for query in queries {
             try Task.checkCancellation()
-            let scores = similarities(descriptor.embedding)
-            for i in scores.indices where scores[i] > best[i] {
-                best[i] = scores[i]
-                rotation[i] = q
+            let scores = similarities(query)
+            for i in scores.indices { best[i] = max(best[i], scores[i]) }
+        }
+        // Keep the three highest-scoring distinct designs, breaking ties by catalog order.
+        var top: Int?
+        var candidates: [Int] = []
+        for i in best.indices where best[i] >= Self.minimumSimilarity {
+            if best[i] > (top.map { best[$0] } ?? -2) { top = i }
+            guard groups[i].choices.contains(where: kind.includes) else { continue }
+            let slot = candidates.firstIndex { best[i] > best[$0] } ?? candidates.count
+            if slot < 3 {
+                candidates.insert(i, at: slot)
+                if candidates.count > 3 { candidates.removeLast() }
             }
         }
-        // A clear match from the other tab must not promote a weaker lookalike.
-        let nearest = best.indices.sorted { best[$0] > best[$1] }
-        guard let top = nearest.first, best[top] >= thresholds.minimum else { return .none }
-        guard groups[top].choices.contains(where: kind.includes) else { throw CardArtFailure.wrongKind(kind) }
-        let difference = nearest.dropFirst().first.map { best[top] - best[$0] } ?? 0
-        let winner = groups[top]
-        // A strong visual mismatch can veto an automatic result, never elevate a weak one.
-        let local = localEvidence(row: top, query: queries[rotation[top]].regions)
-        let automatic = allowAutomatic && !winner.review && winner.choices.count == 1 &&
-            best[top] >= thresholds.automatic && difference >= thresholds.margin && local
-        if automatic { return CardArtMatch(automatic: true, choices: winner.choices) }
-        let candidates = nearest.filter {
-            best[$0] >= thresholds.minimum && groups[$0].choices.contains(where: kind.includes)
-        }
-        return CardArtMatch(automatic: false, choices: candidates.prefix(3).flatMap {
+        guard let top else { return .none }
+        guard !candidates.isEmpty else { throw CardArtFailure.wrongKind(kind) }
+        return CardArtMatch(kindConflict: top != candidates.first, choices: candidates.flatMap {
             groups[$0].choices.filter(kind.includes)
         })
     }
@@ -208,22 +181,5 @@ struct CardIndex: Sendable {
         }
         #endif
         return scores
-    }
-
-    private func localEvidence(row: Int, query: [UInt8]) -> Bool {
-        var usable = 0
-        var agreement = 0
-        let base = row * Self.regionCount
-        for block in 0..<40 {
-            let x = block % 8, y = block / 8, p = 4 * block
-            // Omit likely personalized text and chip cells, and clipped highlights.
-            if (y >= 3 && x < 6) || (y == 2 && x < 3) { continue }
-            if query[p...p+2].min()! > 247 && regions[base+p...base+p+2].min()! < 200 { continue }
-            let delta = (0..<3).reduce(0) { $0 + abs(Int(query[p + $1]) - Int(regions[base + p + $1])) }
-            let edgeDelta = abs(Int(query[p + 3]) - Int(regions[base + p + 3]))
-            usable += 1
-            if delta < 165 && edgeDelta < 38 { agreement += 1 }
-        }
-        return usable >= 12 && agreement * 10 >= usable * 7
     }
 }

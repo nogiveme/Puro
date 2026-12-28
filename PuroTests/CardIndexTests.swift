@@ -4,16 +4,12 @@ import XCTest
 @testable import Puro
 
 final class CardIndexTests: XCTestCase {
-    private let thresholds = CardThresholds(minimum: 0.65, automatic: 0.96, margin: 0.25, regionWeight: 0)
-    private let region = [UInt8](repeating: 100, count: CardIndex.regionCount)
-
     func testMatchesPythonPreprocessingIncludingPortraitAndReverse() {
         let rgba = (0..<(28 * 45 * 4)).map { UInt8(truncatingIfNeeded: $0) }
         let pixels = rgba.withUnsafeBufferPointer {
             CardPixels.prepare(rgba: $0, width: 28, height: 45, reversed: true)
         }
-        XCTAssertEqual(digest(Data(pixels)), "593528f38b8a073fdfa1876afaadf2d3893a0329e90b9ab7edb45588da281c83")
-        XCTAssertEqual(digest(Data(CardPixels.regions(pixels))), "4b80ecef64caacf259028f060c0ce06975a6dced022de491f0320d258226246c")
+        XCTAssertEqual(digest(Data(pixels)), "96218414426bcfad522fd403f7d38dad333e7a0ac608eb89324c3d736fd21811")
     }
 
     func testCoreMLProbeMatchesPython() throws {
@@ -33,32 +29,35 @@ final class CardIndexTests: XCTestCase {
     func testDistinctCardsOrientationAndAmbiguity() throws {
         let first = group(), second = group(), shared = group(products: 2)
         let catalog = try CardCatalog(groups: [first, second, shared])
-        let index = try CardIndex(catalog: catalog, thresholds: thresholds,
-                                  vectors: vector(0) + vector(1) + vector(2), regions: region + region + region,
-                                  allowAutomatic: true)
-        let miss = CardDescriptor(embedding: vector(8), regions: region)
-        XCTAssertTrue(try index.match([miss], kind: .debit).choices.isEmpty)
-        let match = try index.match([miss, CardDescriptor(embedding: vector(0), regions: region)], kind: .debit)
-        XCTAssertTrue(match.automatic)
+        let index = try CardIndex(catalog: catalog, vectors: vector(0) + vector(1) + vector(2))
+        XCTAssertTrue(try index.match([vector(8)], kind: .debit).choices.isEmpty)
+        let match = try index.match([vector(8), vector(0)], kind: .debit)
         XCTAssertEqual(match.choices, first.choices)
-        let ambiguous = try index.match([CardDescriptor(embedding: vector(2), regions: region)], kind: .debit)
-        XCTAssertEqual(ambiguous.choices.count, 2)
-        XCTAssertFalse(ambiguous.automatic)
-        let close = try index.match([CardDescriptor(embedding: vector(1), regions: region),
-                                     CardDescriptor(embedding: vector(0), regions: region)], kind: .debit)
-        XCTAssertFalse(close.automatic)
-        XCTAssertEqual(close.choices.count, 2)
-        let wrongColors = CardDescriptor(embedding: vector(0), regions: [UInt8](repeating: 0, count: 160))
-        XCTAssertFalse(try index.match([wrongColors], kind: .debit).automatic)
+        XCTAssertFalse(match.kindConflict)
+        XCTAssertEqual(try index.match([vector(2)], kind: .debit).choices, shared.choices)
+        let close = try index.match([vector(1), vector(0)], kind: .debit)
+        XCTAssertEqual(close.choices, first.choices + second.choices)
         XCTAssertEqual(catalog.search("银行 借记卡", kind: .debit, limit: 2).count, 2)
-        XCTAssertThrowsError(try index.match([CardDescriptor(embedding: [], regions: [])], kind: .debit))
-        let suggestions = try CardIndex(catalog: catalog, thresholds: thresholds, vectors: index.vectors,
-                                        regions: index.regions, allowAutomatic: false)
-        XCTAssertFalse(try suggestions.match([CardDescriptor(embedding: vector(0), regions: region)], kind: .debit).automatic)
+        XCTAssertThrowsError(try index.match([[]], kind: .debit))
+        XCTAssertThrowsError(try index.match([vector(0).map { _ in Float.nan }], kind: .debit))
         XCTAssertThrowsError(try CardCatalog(groups: [first, first]))
-        XCTAssertThrowsError(try CardIndex(catalog: CardCatalog(groups: [first]), thresholds: thresholds,
-                                           vectors: Array(repeating: Float.nan, count: 384), regions: region,
-                                           allowAutomatic: false))
+        let single = try CardCatalog(groups: [first])
+        XCTAssertThrowsError(try CardIndex(catalog: single, vectors: Array(repeating: .nan, count: CardIndex.dimension)))
+        XCTAssertThrowsError(try CardIndex(catalog: single, vectors: Array(vector(0).dropLast())))
+        XCTAssertEqual(CardIndex.dimension, 512)
+    }
+
+    func testTopThreeDesignsAndScoreOrdering() throws {
+        let groups = (0..<5).map { _ in group() }
+        let vectors = (0..<5).flatMap { i -> [Float] in
+            var item = vector(0)
+            item[0] = Float(i + 5) / 10
+            item[1] = sqrt(1 - item[0] * item[0])
+            return item
+        }
+        let index = try CardIndex(catalog: CardCatalog(groups: groups), vectors: vectors)
+        let result = try index.match([vector(0), vector(0)], kind: .debit)
+        XCTAssertEqual(result.choices, groups.reversed().prefix(3).flatMap { $0.choices })
     }
 
     func testKindAppliesBeforePagingAndToEachSharedProduct() throws {
@@ -69,26 +68,25 @@ final class CardIndexTests: XCTestCase {
         XCTAssertEqual(catalog.search("", kind: .debit, limit: 1), debit.choices)
         XCTAssertEqual(catalog.search("银行", kind: .credit, limit: 10), credit.choices + [shared.choices[0]])
         XCTAssertTrue(catalog.search("信用卡", kind: .debit, limit: 10).isEmpty)
-        let index = try CardIndex(catalog: catalog, thresholds: thresholds,
-                                  vectors: vector(0) + vector(1) + vector(2), regions: region + region + region,
-                                  allowAutomatic: true)
-        let design = CardDescriptor(embedding: vector(2), regions: region)
-        let match = try index.match([design], kind: .credit)
+        let index = try CardIndex(catalog: catalog, vectors: vector(0) + vector(1) + vector(2))
+        let match = try index.match([vector(2)], kind: .credit)
         XCTAssertEqual(match.choices, [shared.choices[0]])
-        XCTAssertFalse(match.automatic)
-        XCTAssertEqual(try index.match([design], kind: .debit).choices, [shared.choices[1]])
+        XCTAssertFalse(match.kindConflict)
+        XCTAssertEqual(try index.match([vector(2)], kind: .debit).choices, [shared.choices[1]])
         var other = vector(0)
         other[0] = 0.75
         other[1] = sqrt(1 - other[0] * other[0])
-        let query = CardDescriptor(embedding: other, regions: region)
-        XCTAssertThrowsError(try index.match([query], kind: .debit)) { error in
+        let conflict = try index.match([other], kind: .debit)
+        XCTAssertTrue(conflict.kindConflict)
+        XCTAssertEqual(conflict.choices, debit.choices)
+        XCTAssertThrowsError(try index.match([vector(0)], kind: .debit)) { error in
             guard case CardArtFailure.wrongKind(.debit) = error else { return XCTFail("Expected a type error") }
         }
-        XCTAssertEqual(try index.match([query], kind: .credit).choices, credit.choices)
+        XCTAssertEqual(try index.match([other], kind: .credit).choices, credit.choices)
     }
 
     private func vector(_ axis: Int) -> [Float] {
-        (0..<384).map { $0 == axis ? 1 : 0 }
+        (0..<CardIndex.dimension).map { $0 == axis ? 1 : 0 }
     }
 
     private func group(products: Int = 1, credit: Bool = false, mixed: Bool = false) -> CardArtGroup {
@@ -98,41 +96,50 @@ final class CardIndexTests: XCTestCase {
                           organization: "UnionPay", tier: "", isCredit: mixed && $0 > 0 ? !credit : credit,
                           isPortrait: false)
         }
-        return CardArtGroup(artworkID: id, choices: choices, review: false)
+        return CardArtGroup(artworkID: id, choices: choices)
     }
 
     private func digest(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
-    // Float32 little-endian output of encoder.CardEncoder on arange(...) % 256.
+    // Normalized Float32 little-endian ONNX output on arange(...) % 256.
     private static let probe = """
-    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
+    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
     """
 }

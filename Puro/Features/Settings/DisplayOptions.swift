@@ -1,5 +1,22 @@
 import SwiftUI
 
+struct CurrencyLabel: View {
+    let currency: AppCurrency
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Text(currency.rawValue)
+            Image(currency.flagAssetName)
+                .renderingMode(.original)
+                .resizable()
+                .frame(width: 24, height: 18)
+                .clipShape(RoundedRectangle(cornerRadius: 3))
+                .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.primary.opacity(0.12)))
+                .accessibilityHidden(true)
+        }
+    }
+}
+
 struct CurrencySelectionView: View {
     @Binding var currency: AppCurrency
     @Environment(\.dismiss) private var dismiss
@@ -37,10 +54,7 @@ struct CurrencySelectionView: View {
             dismiss()
         } label: {
             HStack(spacing: 7) {
-                Text(item.rawValue).font(.body.weight(.semibold))
-                if item.standaloneSymbol != item.rawValue {
-                    Text(item.standaloneSymbol).foregroundStyle(Color.appSecondaryText)
-                }
+                CurrencyLabel(currency: item).font(.body.weight(.semibold))
                 Spacer(minLength: 0)
                 if selected {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(accent)

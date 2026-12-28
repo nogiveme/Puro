@@ -9,7 +9,7 @@ struct InvestmentDetailView: View {
     @Environment(\.displayCurrency) private var money
     @Environment(QuoteStore.self) private var quoteStore
     @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
-    @AppStorage(SettingsKey.redUpGreenDown) private var redUpGreenDown = false
+    @AppStorage(SettingsKey.redUpGreenDown) private var redUpGreenDown = ChangePalette.defaultRedUpGreenDown
     @State private var editorTarget: AccountEditorTarget?
 
     private var account: AssetAccount? {

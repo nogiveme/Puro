@@ -93,8 +93,7 @@ actor OnlineCardLibrary {
 
     private func overlapsRemoval(_ catalog: OnlineCardCatalog, latest: CardServiceManifest) -> Bool {
         latest.revokedHashes.contains(catalog.manifest.catalog.sha256) ||
-        [catalog.manifest.recognition?.vectors, catalog.manifest.recognition?.regions]
-            .compactMap { $0 }.contains { latest.revokedHashes.contains($0.sha256) } ||
+        latest.revokedHashes.contains(catalog.manifest.recognition.vectors.sha256) ||
         catalog.entries.contains {
             latest.revokedArtworkIDs.contains($0.artworkID) ||
             latest.revokedHashes.contains($0.thumb.sha256) || latest.revokedHashes.contains($0.display.sha256)
@@ -126,10 +125,7 @@ actor OnlineCardLibrary {
             else { continue }
             if let base = bundled?.catalog.manifest {
                 guard manifest.issuedAt >= base.issuedAt, !overlapsRemoval(catalog, latest: base) else { continue }
-                if fallback != nil {
-                    guard let rec = manifest.recognition, rec.compatible(count: manifest.count),
-                          localResource(rec.vectors) != nil, localResource(rec.regions) != nil else { continue }
-                }
+                guard localResource(manifest.recognition.vectors) != nil else { continue }
             }
             if data != state.current {
                 state.etag = nil
@@ -226,14 +222,12 @@ actor OnlineCardLibrary {
             guard state.newest == response.data else { throw CardServiceError.outOfDate }
             let catalog = try OnlineCardCatalog(manifest: release, data: bytes)
             // A later catalog must not replace a working offline scanner with a partial download.
+            var validatedIndex: CardIndex?
             if bundled != nil {
-                guard let rec = release.recognition, rec.compatible(count: release.count),
-                      !release.revokedHashes.contains(rec.vectors.sha256),
-                      !release.revokedHashes.contains(rec.regions.sha256) else { throw CardArtFailure.incompatible }
-                _ = try await resource(rec.vectors)
-                _ = try await resource(rec.regions)
+                let vectors = try await resource(release.recognition.vectors)
                 try validate(token)
                 guard state.newest == response.data else { throw CardServiceError.outOfDate }
+                validatedIndex = try CardIndex(catalog: catalog.catalog, vectors: CardIndex.decodeVectors(vectors))
             }
             guard catalog.expiry > clock() else { throw CardServiceError.expired }
             var next = state
@@ -245,6 +239,7 @@ actor OnlineCardLibrary {
             state = next
             if active?.manifest.releaseID != release.releaseID {
                 select(catalog)
+                index = validatedIndex
                 let images = Set(catalog.entries.flatMap { [$0.thumb.sha256, $0.display.sha256] })
                 storage.prune(keeping: [release, verified(state.previous)].compactMap { $0 }, images: images)
             }
@@ -292,20 +287,12 @@ actor OnlineCardLibrary {
         let catalog = try await snapshot()
         if let index { return index }
         let manifest = catalog.manifest
-        guard let rec = manifest.recognition, rec.compatible(count: manifest.count),
-              !manifest.revokedHashes.contains(rec.vectors.sha256),
-              !manifest.revokedHashes.contains(rec.regions.sha256) else { throw CardArtFailure.incompatible }
         let token = generation
-        let vectors = try await resource(rec.vectors)
-        try validate(token)
-        guard active?.manifest.releaseID == manifest.releaseID else { throw CardServiceError.outOfDate }
-        let regions = try await resource(rec.regions)
+        let vectors = try await resource(manifest.recognition.vectors)
         try validate(token)
         guard active?.manifest.releaseID == manifest.releaseID, catalog.expiry > clock()
         else { throw CardServiceError.outOfDate }
-        let built = try CardIndex(catalog: catalog.catalog, thresholds: rec.thresholds,
-                                  vectors: CardIndex.decodeVectors(vectors), regions: Array(regions),
-                                  allowAutomatic: rec.allowAutomatic == true)
+        let built = try CardIndex(catalog: catalog.catalog, vectors: CardIndex.decodeVectors(vectors))
         index = built
         return built
     }
