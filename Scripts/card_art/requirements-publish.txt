@@ -1,4 +1,0 @@
-# Python 3.11+. Only the publishing machine needs these.
-cryptography>=41
-Pillow>=12,<13
-boto3>=1.38,<2
