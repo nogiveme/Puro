@@ -153,9 +153,9 @@ struct CaptureHubView: View {
         Section {
             PhotosPicker(selection: $photos, maxSelectionCount: 12, selectionBehavior: .ordered, matching: .images) {
                 Label("选取付款或持仓截图", systemImage: "photo.on.rectangle.angled")
-                    .appFont(.listTitle)
                     .frame(minHeight: 36)
             }
+            .appFont(.listTitle)
             .disabled(!progress.isEmpty)
             if !progress.isEmpty {
                 HStack {
