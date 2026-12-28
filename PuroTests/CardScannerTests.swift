@@ -14,26 +14,8 @@ final class CardScannerTests: XCTestCase {
         XCTAssertEqual(card.accountName(keeping: "工资卡", previousSuggestion: "一卡通"), "工资卡")
     }
 
-    func testWalletSwipesMoveOneSectionAndStopAtEdges() {
-        let left = CGSize(width: -180, height: 12)
-        let right = CGSize(width: 180, height: 12)
-        XCTAssertEqual(WalletSection.debit.afterSwipe(left, predicted: left), .virtual)
-        XCTAssertEqual(WalletSection.virtual.afterSwipe(left, predicted: left), .credit)
-        XCTAssertEqual(WalletSection.credit.afterSwipe(left, predicted: left), .credit)
-        XCTAssertEqual(WalletSection.credit.afterSwipe(right, predicted: right), .virtual)
-        XCTAssertEqual(WalletSection.virtual.afterSwipe(right, predicted: right), .debit)
-        XCTAssertEqual(WalletSection.debit.afterSwipe(right, predicted: right), .debit)
-    }
-
-    func testWalletSwipeIgnoresScrollAndSmallDragsButAcceptsFlicks() {
-        let flick = CGSize(width: -120, height: 0)
-        for drag in [CGSize(width: -16, height: 0), CGSize(width: -60, height: 90),
-                     CGSize(width: -80, height: 70)] {
-            XCTAssertEqual(WalletSection.debit.afterSwipe(drag, predicted: flick), .debit)
-        }
-        let short = CGSize(width: -32, height: 2)
-        XCTAssertEqual(WalletSection.debit.afterSwipe(short, predicted: short), .debit)
-        XCTAssertEqual(WalletSection.debit.afterSwipe(short, predicted: flick), .virtual)
+    func testWalletPageOrder() {
+        XCTAssertEqual(WalletSection.allCases, [.debit, .virtual, .credit])
     }
 
     private let size = CGSize(width: 390, height: 520)

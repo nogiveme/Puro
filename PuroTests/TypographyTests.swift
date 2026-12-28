@@ -33,9 +33,8 @@ final class TypographyTests: XCTestCase {
         }
     }
 
-    func testLargeHandlePreservesDrawerEndpoints() {
-        let layout = AllocationDrawerLayout(availableHeight: 704, handleHeight: 110)
-        XCTAssertEqual(layout.target(expanded: false), layout.height - 110)
-        XCTAssertEqual(layout.target(expanded: true), 0)
+    func testCompactDetentGrowsWithLabel() {
+        XCTAssertEqual(AllocationDrawerLayout.handleHeight(labelHeight: 16), 80)
+        XCTAssertEqual(AllocationDrawerLayout.handleHeight(labelHeight: 50), 110)
     }
 }

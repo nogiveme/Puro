@@ -3,7 +3,7 @@ import SwiftData
 import PhotosUI
 
 struct CaptureButton: View {
-    @Environment(AppRouter.self) private var router
+    let open: () -> Void
     @Environment(\.scenePhase) private var phase
     @State private var draftCount = 0
     @Query(filter: #Predicate<CaptureEntry> { $0.voidedAt == nil && $0.sourceID == nil && !$0.outside })
@@ -11,7 +11,7 @@ struct CaptureButton: View {
 
     var body: some View {
         let count = draftCount + unresolved.filter(\.pending).count
-        Button { router.push(.capture) } label: {
+        Button(action: open) {
             Image(systemName: "text.viewfinder")
                 .appSymbol(.action)
                 .foregroundStyle(Color.appPrimaryText)

@@ -16,18 +16,62 @@ struct HomeOverviewView: View {
     @AppStorage(SettingsKey.currencyCode) private var currency: AppCurrency = .cny
     @Query(sort: \CustomAssetCategory.sortOrder) private var categories: [CustomAssetCategory]
     @State private var categoryEditor: CategoryEditRequest?
-    private let initiallyExpanded: Bool
+    @Environment(PrivacyManager.self) private var privacy: PrivacyManager?
+    @ScaledMetric(relativeTo: .subheadline) private var labelHeight: CGFloat = 20
+    @State private var expanded: Bool
+    @State private var presentingAllocation = false
+    @State private var pending: HomeAction?
+    @State private var editing = false
+    private let allocationEnabled: Bool
+
+    private enum HomeAction {
+        case navigate(Route)
+        case edit(CategoryEditRequest)
+    }
+
+    private var canPresent: Bool {
+        allocationEnabled && pending == nil && AllocationDrawerLayout.canPresent(
+            atRoot: router.path.isEmpty, locked: privacy?.isLocked == true,
+            hasOtherSheet: editing || router.quickAction != nil
+        )
+    }
+
+    // 首页和图表共用同一出口，等系统完成 dismiss 后再切换展示层。
+    private func request(_ action: HomeAction) {
+        guard pending == nil else { return }
+        pending = action
+        if presentingAllocation {
+            presentingAllocation = false
+        } else {
+            finishDismissal()
+        }
+    }
+
+    private func finishDismissal() {
+        expanded = false
+        defer { pending = nil }
+        guard privacy?.isLocked != true, router.path.isEmpty else { return }
+        switch pending {
+        case .navigate(let route): router.push(route)
+        case .edit(let request):
+            editing = true
+            categoryEditor = request
+        case nil: break
+        }
+    }
 
     private struct CategoryEditRequest: Identifiable {
         let id = UUID()
         var category: CustomAssetCategory?
     }
 
-    init(showAllocation: Bool = false) {
-        initiallyExpanded = showAllocation
+    init(showAllocation: Bool = false, allocationEnabled: Bool = true) {
+        _expanded = State(initialValue: showAllocation)
+        self.allocationEnabled = allocationEnabled
     }
 
     var body: some View {
+        let handleHeight = AllocationDrawerLayout.handleHeight(labelHeight: labelHeight)
         let summary = LedgerEngine.summary(accounts: accounts, snapshots: snapshots, customCategories: categories)
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
@@ -45,10 +89,21 @@ struct HomeOverviewView: View {
             await controller.refresh()
             await rates
         }
-        .modifier(AllocationDrawer(initiallyExpanded: initiallyExpanded, shares: summary.shares))
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Color.clear.frame(height: handleHeight)
+        }
+        .onChange(of: canPresent, initial: true) { _, allowed in
+            presentingAllocation = allowed
+        }
+        .sheet(isPresented: $presentingAllocation, onDismiss: finishDismissal) {
+            AllocationSheet(segments: summary.shares.filter { $0.total > 0 },
+                            handleHeight: handleHeight, expanded: $expanded) { route in
+                request(.navigate(route))
+            }
+        }
         .appScreenBackground()
         .toolbar(.hidden, for: .navigationBar)
-        .sheet(item: $categoryEditor) { request in
+        .sheet(item: $categoryEditor, onDismiss: { editing = false }) { request in
             CategoryEditorView(category: request.category)
         }
     }
@@ -60,7 +115,7 @@ struct HomeOverviewView: View {
             HStack(spacing: 2) {
                 title
                 Spacer(minLength: 0)
-                CaptureButton()
+                CaptureButton { request(.navigate(.capture)) }
                 headerActions
             }
             VStack(alignment: .leading, spacing: 4) {
@@ -70,7 +125,7 @@ struct HomeOverviewView: View {
                     headerActions
                 }
                 HStack {
-                    CaptureButton()
+                    CaptureButton { request(.navigate(.capture)) }
                     Text("截图记账").appFont(.subheadline).foregroundStyle(Color.appSecondaryText)
                 }
             }
@@ -97,7 +152,7 @@ struct HomeOverviewView: View {
 
     private var headerActions: some View {
         HStack(spacing: 0) {
-            Button { router.push(.settings) } label: {
+            Button { request(.navigate(.settings)) } label: {
                 Image(systemName: "gearshape")
                     .appSymbol(.action)
                     .foregroundStyle(Color.appPrimaryText)
@@ -107,7 +162,7 @@ struct HomeOverviewView: View {
                     .contentShape(Rectangle())
             }
             .accessibilityLabel("设置")
-            Button { categoryEditor = CategoryEditRequest() } label: {
+            Button { request(.edit(CategoryEditRequest())) } label: {
                 Image(systemName: "plus")
                     .appSymbol(.action)
                     .foregroundStyle(onAccent)
@@ -126,7 +181,7 @@ struct HomeOverviewView: View {
     private func hero(_ summary: PortfolioSummary) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Button {
-                router.push(.trend)
+                request(.navigate(.trend))
             } label: {
                 AmountText(value: summary.netWorth, style: .hero, hidden: amountsHidden)
                     .contentShape(Rectangle())
@@ -155,7 +210,7 @@ struct HomeOverviewView: View {
     private func cards(_ summary: PortfolioSummary) -> some View {
         VStack(spacing: 10) {
             ForEach(summary.shares) { item in
-                Button { router.push(item.route) } label: {
+                Button { request(.navigate(item.route)) } label: {
                     CategoryCard(category: item.category, amount: item.total, hidden: amountsHidden,
                                  customTitle: item.customTitle, paletteIndex: item.paletteIndex)
                 }
@@ -164,7 +219,7 @@ struct HomeOverviewView: View {
                     if let id = item.customCategoryID,
                        let category = categories.first(where: { $0.id == id && !$0.isArchived }) {
                         Button("编辑与排序", systemImage: "pencil") {
-                            categoryEditor = CategoryEditRequest(category: category)
+                            request(.edit(CategoryEditRequest(category: category)))
                         }
                     }
                 }

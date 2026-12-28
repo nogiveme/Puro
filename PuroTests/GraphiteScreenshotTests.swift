@@ -73,7 +73,7 @@ final class GraphiteScreenshotTests: XCTestCase {
                     window.rootViewController = nil
                 }
                 // 首次展示系统弹窗在较慢的模拟器上可能超过一秒。
-                if screen == .balance {
+                if screen == .balance || screen == .home || screen == .allocation {
                     for _ in 0..<80 {
                         if let sheet = window.rootViewController?.presentedViewController,
                            sheet.viewIfLoaded?.window != nil, !sheet.isBeingPresented,
@@ -84,6 +84,15 @@ final class GraphiteScreenshotTests: XCTestCase {
                     }
                 }
                 try await Task.sleep(for: .milliseconds(400))
+                if screen == .home || screen == .allocation {
+                    let sheet = try XCTUnwrap(window.rootViewController?.presentedViewController)
+                    XCTAssertNotNil(sheet.viewIfLoaded?.window)
+                    if window.traitCollection.horizontalSizeClass == .compact,
+                       window.traitCollection.verticalSizeClass == .regular {
+                        let large = sheet.view.bounds.height > window.bounds.height / 2
+                        XCTAssertEqual(large, screen == .allocation)
+                    }
+                }
                 window.layoutIfNeeded()
                 let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
                     window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
@@ -101,7 +110,7 @@ final class GraphiteScreenshotTests: XCTestCase {
         NavigationStack {
             switch screen {
             case .home, .allocation, .balance:
-                HomeOverviewView(showAllocation: screen == .allocation)
+                HomeOverviewView(showAllocation: screen == .allocation, allocationEnabled: screen != .balance)
             case .investment:
                 InvestmentView()
             case .trend:

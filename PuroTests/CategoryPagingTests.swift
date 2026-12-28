@@ -29,18 +29,12 @@ final class CategoryPagingTests: XCTestCase {
         }
     }
 
-    func testInvestmentSwipesRespectVerticalScrollingAndEdges() {
-        let filters = InvestmentFilter.allCases
-        func swipe(_ index: Int, _ dx: CGFloat, _ dy: CGFloat = 0) -> InvestmentFilter {
-            let distance = CGSize(width: dx, height: dy)
-            return filters[CategoryPaging.destination(from: index, count: filters.count,
-                                                      translation: distance, predicted: distance)]
-        }
-        XCTAssertEqual(swipe(0, 120), .all)
-        XCTAssertEqual(swipe(0, -120), .stock)
-        XCTAssertEqual(swipe(1, -120), .fund)
-        XCTAssertEqual(swipe(2, -120), .fund)
-        XCTAssertEqual(swipe(2, 120), .stock)
-        XCTAssertEqual(swipe(1, 100, 200), .stock)
+    func testNativeScrollProgressClampsBounceAndHandlesResizing() {
+        XCTAssertEqual(InvestmentFilter.allCases, [.all, .stock, .fund])
+        XCTAssertEqual(CategoryPaging.progress(offset: -30, width: 320, count: 3), 0)
+        XCTAssertEqual(CategoryPaging.progress(offset: 480, width: 320, count: 3), 1.5)
+        XCTAssertEqual(CategoryPaging.progress(offset: 480, width: 480, count: 3), 1)
+        XCTAssertEqual(CategoryPaging.progress(offset: 710, width: 320, count: 3), 2)
+        XCTAssertEqual(CategoryPaging.progress(offset: 12, width: 0, count: 3), 0)
     }
 }

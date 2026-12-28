@@ -3,16 +3,9 @@ import SwiftUI
 enum CategoryPaging {
     static let gap: CGFloat = 6
 
-    static func horizontal(_ translation: CGSize) -> Bool {
-        abs(translation.width) > abs(translation.height) * 1.5
-    }
-
-    static func destination(from index: Int, count: Int, translation: CGSize, predicted: CGSize) -> Int {
-        let dx = translation.width
-        guard horizontal(translation), abs(dx) >= 24,
-              abs(dx) >= 54 || (abs(predicted.width) >= 100 && predicted.width.sign == dx.sign)
-        else { return index }
-        return min(count - 1, max(0, index + (dx < 0 ? 1 : -1)))
+    static func progress(offset: CGFloat, width: CGFloat, count: Int) -> CGFloat {
+        guard width > 0, count > 0 else { return 0 }
+        return min(CGFloat(count - 1), max(0, offset / width))
     }
 
     static func indicator(widths: [CGFloat], progress: CGFloat) -> CGRect {
@@ -53,24 +46,7 @@ private struct CategoryIndicator: Shape {
     }
 }
 
-/// Only the selected page determines the vertical scroll extent.
-private struct PageLayout: Layout {
-    let index: Int
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard subviews.indices.contains(index) else { return .zero }
-        let size = subviews[index].sizeThatFits(.init(width: proposal.width, height: nil))
-        return CGSize(width: proposal.width ?? size.width, height: size.height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for page in subviews {
-            page.place(at: bounds.origin, anchor: .topLeading, proposal: .init(width: bounds.width, height: nil))
-        }
-    }
-}
-
-struct CategoryPager<Item: Hashable, Page: View>: View {
+struct CategoryPager<Item: Hashable & Sendable, Page: View>: View {
     let items: [Item]
     @Binding var selection: Item
     let titles: [String]
@@ -82,8 +58,9 @@ struct CategoryPager<Item: Hashable, Page: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var widths: [Int: CGFloat] = [:]
     @State private var width: CGFloat = 0
-    @State private var delta: CGFloat = 0
-    @GestureState private var axis: Axis? = nil
+    @State private var heights: [Item: CGFloat] = [:]
+    @State private var scrollProgress: CGFloat?
+    @GestureState private var sliderProgress: CGFloat? = nil
 
     init(items: [Item], selection: Binding<Item>, spacing: CGFloat = 16,
          title: (Item) -> String, @ViewBuilder page: (Item) -> Page) {
@@ -95,7 +72,7 @@ struct CategoryPager<Item: Hashable, Page: View>: View {
     }
 
     private var index: Int { items.firstIndex(of: selection) ?? 0 }
-    private var progress: CGFloat { CGFloat(index) + delta }
+    private var progress: CGFloat { sliderProgress ?? scrollProgress ?? CGFloat(index) }
     private var sizes: [CGFloat] { items.indices.map { widths[$0] ?? 0 } }
     private var animation: Animation? { reduceMotion ? nil : .snappy(duration: 0.30) }
 
@@ -111,27 +88,45 @@ struct CategoryPager<Item: Hashable, Page: View>: View {
                     withAnimation(animation) { proxy.scrollTo(value) }
                 }
             }
-            PageLayout(index: index) {
+            pager
+                .padding(.horizontal, -Theme.Spacing.screen)
+        }
+    }
+
+    private var pager: some View {
+        let count = items.count
+        return ScrollView(.horizontal) {
+            HStack(alignment: .top, spacing: 0) {
                 ForEach(items.indices, id: \.self) { i in
                     pages[i]
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                         .padding(.horizontal, Theme.Spacing.screen)
-                        .offset(x: (CGFloat(i) - progress) * width)
-                        .opacity(width == 0 && i != index ? 0 : 1)
-                        .allowsHitTesting(i == index)
+                        .containerRelativeFrame(.horizontal)
+                        // 以自然高度测量各页，避免短页继承最长页面的滚动范围。
+                        .fixedSize(horizontal: false, vertical: true)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                            heights[items[i]] = $0
+                        }
                         .accessibilityHidden(i != index)
+                        .id(items[i])
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-            .clipped()
-            .contentShape(Rectangle())
-            .simultaneousGesture(swipe(slider: false))
-            .padding(.horizontal, -Theme.Spacing.screen)
+            .scrollTargetLayout()
         }
-        .onChange(of: axis) { _, direction in
-            if direction == nil && delta != 0 { withAnimation(animation) { delta = 0 } }
+        .scrollIndicators(.hidden)
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: Binding<Item?>(
+            get: { selection },
+            set: { if let value = $0 { selection = value } }
+        ), anchor: .center)
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            CategoryPaging.progress(offset: geometry.contentOffset.x + geometry.contentInsets.leading,
+                                    width: geometry.containerSize.width, count: count)
+        } action: { _, value in
+            scrollProgress = value
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .frame(height: heights[selection], alignment: .top)
     }
 
     private func label(_ i: Int) -> some View {
@@ -165,40 +160,37 @@ struct CategoryPager<Item: Hashable, Page: View>: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
-        .simultaneousGesture(swipe(slider: true), including: fits ? .all : .subviews)
-    }
-
-    private func select(_ i: Int) {
-        withAnimation(animation) {
-            delta = 0
-            selection = items[i]
+        .overlay {
+            // 仅在标签全部可见时支持拖动滑块，溢出时保留原生标签栏滚动。
+            if fits && sizes.allSatisfy({ $0 > 0 }) {
+                Color.clear.contentShape(Rectangle())
+                    .simultaneousGesture(slider)
+                    .accessibilityHidden(true)
+            }
         }
     }
 
-    private func swipe(slider: Bool) -> some Gesture {
-        DragGesture(minimumDistance: 12, coordinateSpace: .global)
-            .updating($axis) { value, state, _ in
-                if state == nil { state = CategoryPaging.horizontal(value.translation) ? .horizontal : .vertical }
-            }
-            .onChanged { value in
-                guard axis != .vertical, CategoryPaging.horizontal(value.translation), width > 0 else { return }
-                if slider {
-                    delta = CategoryPaging.sliderProgress(widths: sizes, from: index, dx: value.translation.width) - CGFloat(index)
-                } else {
-                    let raw = -value.translation.width / width
-                    let low: CGFloat = index == 0 ? 0 : -1
-                    let high: CGFloat = index == items.count - 1 ? 0 : 1
-                    delta = min(high, max(low, raw))
-                }
+    private func select(_ i: Int) {
+        withAnimation(animation) { selection = items[i] }
+    }
+
+    private func sliderPosition(_ x: CGFloat) -> CGFloat {
+        CategoryPaging.sliderProgress(widths: sizes, from: 0, dx: x - sizes[0] / 2)
+    }
+
+    private var slider: some Gesture {
+        let drag = DragGesture(minimumDistance: 12)
+            .updating($sliderProgress) { value, state, _ in
+                guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                state = sliderPosition(value.location.x)
             }
             .onEnded { value in
-                guard axis != .vertical else { return }
-                if slider {
-                    select(Int(progress.rounded()))
-                } else {
-                    select(CategoryPaging.destination(from: index, count: items.count,
-                        translation: value.translation, predicted: value.predictedEndTranslation))
-                }
+                guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                select(Int(sliderPosition(value.location.x).rounded()))
             }
+        let tap = SpatialTapGesture().onEnded { value in
+            select(Int(sliderPosition(value.location.x).rounded()))
+        }
+        return drag.exclusively(before: tap)
     }
 }

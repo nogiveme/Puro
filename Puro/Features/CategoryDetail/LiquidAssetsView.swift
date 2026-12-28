@@ -273,15 +273,6 @@ struct LiquidAssetsView: View {
     }
 }
 
-extension WalletSection {
-    func afterSwipe(_ translation: CGSize, predicted: CGSize) -> Self {
-        let sections = Self.allCases
-        guard let index = sections.firstIndex(of: self) else { return self }
-        return sections[CategoryPaging.destination(from: index, count: sections.count,
-                                                   translation: translation, predicted: predicted)]
-    }
-}
-
 #Preview {
     NavigationStack { LiquidAssetsView() }
         .environment(AppRouter())
