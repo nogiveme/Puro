@@ -17,15 +17,11 @@ struct AllocationSheet: View {
             } else {
                 VStack(spacing: 0) {
                     handle
-                    AllocationView(
-                        embedded: true, overviewShares: segments,
-                        onOpenCategory: open,
-                        onOpenHolding: { open(.investmentDetail($0)) }
-                    )
-                    .frame(height: max(0, proxy.size.height - handleHeight))
-                    .clipped()
-                    .allowsHitTesting(expanded)
-                    .accessibilityHidden(!expanded)
+                    AllocationPages(shares: segments, open: open)
+                        .frame(height: max(0, proxy.size.height - handleHeight))
+                        .clipped()
+                        .allowsHitTesting(expanded)
+                        .accessibilityHidden(!expanded)
                 }
                 .clipped()
             }
@@ -48,7 +44,7 @@ struct AllocationSheet: View {
     private var handle: some View {
         VStack(spacing: 24) {
             Capsule().fill(Color.appTertiaryText.opacity(0.6)).frame(width: 36, height: 4)
-            AllocationBar(segments: segments)
+            AllocationBar(segments: segments.filter { $0.total > 0 })
         }
         .padding(.horizontal, Theme.Spacing.screen)
         .frame(maxWidth: .infinity)

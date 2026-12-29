@@ -21,20 +21,29 @@ enum SnapshotService {
 
         guard !accounts.isEmpty || !snapshots.isEmpty else { return }
 
-        if let existing = snapshots.first(where: { calendar.isDate($0.day, inSameDayAs: normalized) }) {
-            existing.netWorth = assets - liabilities
-            existing.totalAssets = assets
-            existing.totalLiabilities = liabilities
-            let unknown = existing.rawBreakdown.filter {
-                AssetCategory(rawValue: $0.key) == nil && !$0.key.hasPrefix("custom:")
-            }
-            existing.breakdownJSON = DailySnapshot.encodeRaw(unknown.merging(totals) { _, value in value })
-        } else {
-            let snapshot = DailySnapshot(day: normalized, netWorth: assets - liabilities,
-                                         totalAssets: assets, totalLiabilities: liabilities)
-            snapshot.breakdownJSON = DailySnapshot.encodeRaw(totals)
-            context.insert(snapshot)
+        let close = assets - liabilities
+        let previous = snapshots.first { $0.day < normalized }
+        let existing = snapshots.first { calendar.isDate($0.day, inSameDayAs: normalized) }
+        let snapshot = existing ?? DailySnapshot(day: normalized, netWorth: close,
+                                                 totalAssets: assets, totalLiabilities: liabilities)
+        let unknown = snapshot.rawBreakdown.filter {
+            AssetCategory(rawValue: $0.key) == nil && !$0.key.hasPrefix("custom:")
         }
+        let breakdown = DailySnapshot.encodeRaw(unknown.merging(totals) { _, value in value })
+
+        // 先保存基准和已观测的值，再覆盖收盘快照。无前日数据时以首次观测为基准。
+        let opening = snapshot.openingWorth ?? previous?.netWorth ?? snapshot.netWorth
+        snapshot.openingWorth = opening
+        if snapshot.openingBreakdownJSON == nil {
+            snapshot.openingBreakdownJSON = previous?.breakdownJSON ?? existing?.breakdownJSON ?? breakdown
+        }
+        snapshot.highestWorth = max(snapshot.highestWorth ?? snapshot.netWorth, opening, close)
+        snapshot.lowestWorth = min(snapshot.lowestWorth ?? snapshot.netWorth, opening, close)
+        snapshot.netWorth = close
+        snapshot.totalAssets = assets
+        snapshot.totalLiabilities = liabilities
+        snapshot.breakdownJSON = breakdown
+        if existing == nil { context.insert(snapshot) }
         try context.save()
     }
 

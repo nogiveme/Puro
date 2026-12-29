@@ -52,11 +52,14 @@ struct GenericCategoryView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 19) {
-                header
                 if customCategoryID == nil {
-                    AssetSearchField(prompt: searchPrompt, text: $search)
-                } else if searching {
-                    searchField
+                    VStack(alignment: .leading, spacing: 16) {
+                        header
+                        AssetSearchField(prompt: searchPrompt, text: $search)
+                    }
+                } else {
+                    header
+                    if searching { searchField }
                 }
                 if person != nil { clearParty }
                 GroupSections(scope: scope, accounts: current, onAdd: add) { items in
@@ -82,7 +85,8 @@ struct GenericCategoryView: View {
                 }
             }
             .padding(.horizontal, Theme.Spacing.screen)
-            .padding(.vertical, 12)
+            .padding(.top, customCategoryID == nil ? 8 : 12)
+            .padding(.bottom, 12)
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(customCategoryID == nil ? .interactively : .automatic)
@@ -110,16 +114,15 @@ struct GenericCategoryView: View {
     }
 
     private var header: some View {
-        VStack(spacing: 7) {
+        let builtIn = customCategoryID == nil
+        return VStack(alignment: builtIn ? .leading : .center, spacing: builtIn ? 4 : 7) {
             Text(fixed ? "当前估值" : debt ? "待还总额" : "待收总额")
                 .appFont(.subheadline)
                 .foregroundStyle(Color.appSecondaryText)
-            AmountText(value: current.reduce(0) { $0 + $1.balance }, style: .hero,
-                       hidden: hidden, alignment: fixed ? .leading : .center)
-                .multilineTextAlignment(fixed ? .leading : .center)
+            AmountText(value: current.reduce(0) { $0 + $1.balance }, style: .hero, hidden: hidden)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 18)
+        .frame(maxWidth: .infinity, alignment: builtIn ? .leading : .center)
+        .padding(.vertical, builtIn ? 0 : 18)
     }
 
     private var actions: some View {

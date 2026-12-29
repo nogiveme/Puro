@@ -6,7 +6,6 @@ struct AllocationView: View {
     var embedded: Bool = false
     var overviewShares: [CategoryShare]? = nil
     var onOpenCategory: ((Route) -> Void)? = nil
-    var onOpenHolding: ((UUID) -> Void)? = nil
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
@@ -86,7 +85,9 @@ struct AllocationView: View {
     private var content: some View {
         let entries = self.entries
         return VStack(spacing: 14) {
-            SegmentedTabs(items: AllocationMode.allCases, selection: $mode) { $0.title }
+            if !embedded {
+                SegmentedTabs(items: AllocationMode.allCases, selection: $mode) { $0.title }
+            }
 
             if entries.isEmpty {
                 Spacer()
@@ -133,11 +134,7 @@ struct AllocationView: View {
             }
         case .portfolio:
             if let account = investments.first(where: { $0.id.uuidString == entry.id }) {
-                if let onOpenHolding {
-                    onOpenHolding(account.id)
-                } else {
-                    router.push(.investmentDetail(account.id))
-                }
+                router.push(.investmentDetail(account.id))
             }
         }
     }

@@ -92,7 +92,7 @@ struct HomeOverviewView: View {
             presentingAllocation = allowed
         }
         .sheet(isPresented: $presentingAllocation, onDismiss: finishDismissal) {
-            AllocationSheet(segments: summary.shares.filter { $0.total > 0 },
+            AllocationSheet(segments: summary.shares,
                             handleHeight: handleHeight, expanded: $expanded, open: navigate)
         }
         .appScreenBackground()

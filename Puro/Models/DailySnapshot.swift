@@ -1,11 +1,16 @@
 import Foundation
 import SwiftData
 
-/// 每日不可变净值快照。`day` 始终是当天零点。
+/// 每日净值快照。`day` 始终是当天零点。
 @Model
 final class DailySnapshot {
     var day: Date = Date()
     var netWorth: Double = 0
+    // 旧快照和断档补值没有日内观测。netWorth 始终是最新收盘值。
+    var openingWorth: Double?
+    var highestWorth: Double?
+    var lowestWorth: Double?
+    var openingBreakdownJSON: String?
     var totalAssets: Double = 0
     var totalLiabilities: Double = 0
     /// `[AssetCategory.rawValue: 金额]` 的 JSON，保持 CloudKit 兼容的扁平结构。
@@ -31,7 +36,11 @@ final class DailySnapshot {
 
 extension DailySnapshot {
     var rawBreakdown: [String: Double] {
-        guard let data = breakdownJSON.data(using: .utf8),
+        Self.decodeRaw(breakdownJSON)
+    }
+
+    static func decodeRaw(_ json: String) -> [String: Double] {
+        guard let data = json.data(using: .utf8),
               let raw = try? JSONDecoder().decode([String: Double].self, from: data)
         else { return [:] }
         return raw
