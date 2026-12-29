@@ -10,7 +10,6 @@ struct LiquidAssetsView: View {
 
     @State private var section = WalletSection.debit
     @State private var viewportHeight: CGFloat = 0
-    @State private var isSearching = false
     @State private var searchText = ""
     @State private var preferList = false
     @State private var managing = false
@@ -39,10 +38,10 @@ struct LiquidAssetsView: View {
         }
     }
 
-    private var list: Bool { preferList || isSearching || voiceOver || typeSize.isAccessibilitySize }
+    private var requiresList: Bool { voiceOver || typeSize.isAccessibilitySize }
 
     private var newGroupItem: ((UUID?) -> Void)? {
-        guard !isSearching else { return nil }
+        guard search.isEmpty else { return nil }
         return { group in add(group) }
     }
 
@@ -51,8 +50,9 @@ struct LiquidAssetsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 balance
-                if isSearching { searchField }
-                CategoryPager(items: WalletSection.allCases, selection: $section, title: { $0.rawValue }) { page in
+                AssetSearchField(prompt: "搜索\(section.rawValue)或分组", text: $searchText)
+                CategoryPager(items: WalletSection.allCases, selection: $section,
+                              accessory: { displayModeButton }, title: { $0.rawValue }) { page in
                     walletContent(page)
                 }
             }
@@ -73,17 +73,8 @@ struct LiquidAssetsView: View {
         .navigationTitle("流动资金")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Color.appBackground, for: .navigationBar)
-        .navigationBarBackButtonHidden(true)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) { NavigationBackButton() }
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Button {
-                    isSearching.toggle()
-                    if !isSearching { searchText = "" }
-                } label: { toolIcon(isSearching ? "xmark" : "magnifyingglass") }
-                    .accessibilityLabel(isSearching ? "结束搜索" : "搜索账户")
-                options
-            }
+            ToolbarItem(placement: .topBarTrailing) { options }
         }
         .sheet(item: $editorTarget) { target in
             AccountEditorView(category: target.category, account: target.account,
@@ -126,7 +117,7 @@ struct LiquidAssetsView: View {
                 emptyState(section)
             } else {
                 GroupSections(scope: section.scope, accounts: items, onAdd: newGroupItem) { grouped in
-                    WalletStack(accounts: grouped, useList: list, hidden: amountsHidden, open: open)
+                    WalletStack(accounts: grouped, useList: preferList || requiresList, hidden: amountsHidden, open: open)
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -137,21 +128,26 @@ struct LiquidAssetsView: View {
     }
 
     private var balance: some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("可用余额").appFont(.subheadline).foregroundStyle(Color.appSecondaryText)
-                AmountText(value: total, style: .hero, hidden: amountsHidden)
-            }
-            Spacer(minLength: 0)
-            Button { amountsHidden.toggle() } label: {
-                Image(systemName: amountsHidden ? "eye.slash" : "eye")
-                    .appSymbol(.toolbar)
-                    .foregroundStyle(Color.appSecondaryText)
-                    .frame(width: 44, height: 44)
-            }
-            .accessibilityLabel(amountsHidden ? "显示金额" : "隐藏金额")
+        VStack(alignment: .leading, spacing: 4) {
+            Text("可用余额").appFont(.subheadline).foregroundStyle(Color.appSecondaryText)
+            AmountText(value: total, style: .hero, hidden: amountsHidden)
         }
         .padding(.top, 8)
+    }
+
+    @ViewBuilder
+    private var displayModeButton: some View {
+        if !requiresList {
+            Button { preferList.toggle() } label: {
+                Image(systemName: preferList ? "creditcard" : "list.bullet")
+                    .appSymbol(.action)
+                    .foregroundStyle(Color.appPrimaryText)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(preferList ? "切换为卡片显示" : "切换为列表显示")
+        }
     }
 
     private var options: some View {
@@ -163,19 +159,10 @@ struct LiquidAssetsView: View {
                 Button("选择卡面", systemImage: "magnifyingglass") { scan(.catalog) }
             }
             Button("管理分组", systemImage: "folder") { managing = true }
-            Toggle("列表显示", isOn: $preferList)
         } label: {
-            toolIcon("ellipsis")
+            Image(systemName: "ellipsis").frame(width: 34, height: 34)
         }
         .accessibilityLabel("更多操作")
-    }
-
-    private func toolIcon(_ name: String) -> some View {
-        Image(systemName: name)
-            .appSymbol(.toolbar)
-            .foregroundStyle(Color.appPrimaryText)
-            .frame(width: 36, height: 36)
-            .background(Color.appCard, in: Circle())
     }
 
     private func emptyState(_ section: WalletSection) -> some View {
@@ -194,25 +181,6 @@ struct LiquidAssetsView: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 40)
         .appCardStyle(radius: 16)
-    }
-
-    private var searchField: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(Color.appSecondaryText)
-            TextField("搜索\(section.rawValue)或分组", text: $searchText)
-                .appFont(.subheadline)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            if !searchText.isEmpty {
-                Button { searchText = "" } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(Color.appTertiaryText)
-                }
-                .accessibilityLabel("清空搜索")
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 12)
-        .background(Color.appElevated, in: RoundedRectangle(cornerRadius: 12))
     }
 
     private func footerButtons(_ section: WalletSection) -> some View {

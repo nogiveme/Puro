@@ -80,12 +80,6 @@ struct AllocationView: View {
                 .navigationTitle("资产分配")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbarBackground(Color.appBackground, for: .navigationBar)
-                .navigationBarBackButtonHidden(true)
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        NavigationBackButton(label: "资产")
-                    }
-                }
         }
     }
 

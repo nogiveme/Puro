@@ -53,7 +53,11 @@ struct GenericCategoryView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 19) {
                 header
-                if searching { searchField }
+                if customCategoryID == nil {
+                    AssetSearchField(prompt: searchPrompt, text: $search)
+                } else if searching {
+                    searchField
+                }
                 if person != nil { clearParty }
                 GroupSections(scope: scope, accounts: current, onAdd: add) { items in
                     if !items.isEmpty { rows(items) }
@@ -81,13 +85,12 @@ struct GenericCategoryView: View {
             .padding(.vertical, 12)
         }
         .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(customCategoryID == nil ? .interactively : .automatic)
         .appScreenBackground()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Color.appBackground, for: .navigationBar)
-        .navigationBarBackButtonHidden(true)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) { NavigationBackButton() }
             ToolbarItem(placement: .topBarTrailing) { actions }
         }
         .safeAreaInset(edge: .bottom) {
@@ -111,7 +114,9 @@ struct GenericCategoryView: View {
             Text(fixed ? "当前估值" : debt ? "待还总额" : "待收总额")
                 .appFont(.subheadline)
                 .foregroundStyle(Color.appSecondaryText)
-            AmountText(value: current.reduce(0) { $0 + $1.balance }, style: .hero, hidden: hidden)
+            AmountText(value: current.reduce(0) { $0 + $1.balance }, style: .hero,
+                       hidden: hidden, alignment: fixed ? .leading : .center)
+                .multilineTextAlignment(fixed ? .leading : .center)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 18)
@@ -119,10 +124,12 @@ struct GenericCategoryView: View {
 
     private var actions: some View {
         Menu {
-            Button {
-                searching.toggle()
-                search = ""
-            } label: { Label(searching ? "关闭搜索" : "搜索", systemImage: "magnifyingglass") }
+            if customCategoryID != nil {
+                Button {
+                    searching.toggle()
+                    search = ""
+                } label: { Label(searching ? "关闭搜索" : "搜索", systemImage: "magnifyingglass") }
+            }
             Button { groups = true } label: { Label("管理分组", systemImage: "folder") }
             if !fixed {
                 Menu("按" + partyLabel + "查看") {
@@ -136,10 +143,12 @@ struct GenericCategoryView: View {
         .accessibilityLabel("更多操作")
     }
 
+    private var searchPrompt: String { fixed ? "搜索物品、类型或分组" : "搜索\(partyLabel)、事由或分组" }
+
     private var searchField: some View {
         HStack {
             Image(systemName: "magnifyingglass")
-            TextField(fixed ? "搜索物品、类型或分组" : "搜索\(partyLabel)、事由或分组", text: $search)
+            TextField(searchPrompt, text: $search)
             Button("取消") { searching = false; search = "" }
         }
         .appFont(.subheadline)
@@ -197,6 +206,30 @@ struct GenericCategoryView: View {
 
     private func add(_ groupID: UUID?) {
         editor = AccountEditorTarget(category: category, account: nil, initialGroupID: groupID)
+    }
+}
+
+struct AssetSearchField: View {
+    let prompt: String
+    @Binding var text: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Color.appSecondaryText)
+            TextField(prompt, text: $text)
+                .appFont(.subheadline)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Color.appTertiaryText)
+                }
+                .accessibilityLabel("清空搜索")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 12)
+        .background(Color.appElevated, in: RoundedRectangle(cornerRadius: 13))
     }
 }
 

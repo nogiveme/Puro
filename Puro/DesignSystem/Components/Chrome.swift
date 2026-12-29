@@ -2,20 +2,16 @@ import SwiftUI
 
 // MARK: - Amount
 
-/// 保留原始排版，遮罩只绘制固定的模拟字形，避免从模糊轮廓辨认真实金额。
-private struct AmountMask: View {
-    let width: CGFloat
+/// 金额和分配条共用的隐私遮罩，尺寸不依赖真实数值。
+struct AmountMask: View {
+    var width: CGFloat? = nil
     var tint: Color = .appPrimaryText
-    var large = false
+    var height: CGFloat = 12
 
     var body: some View {
-        HStack(spacing: large ? 7 : 3) {
-            ForEach(0..<8, id: \.self) { _ in
-                Capsule().fill(tint.opacity(0.66))
-            }
-        }
-        .frame(width: width, height: large ? 24 : 12)
-        .blur(radius: large ? 7 : 3.8)
+        RoundedRectangle(cornerRadius: height / 6, style: .continuous)
+            .fill(tint.opacity(0.16))
+            .frame(width: width, height: height)
     }
 }
 
@@ -41,7 +37,7 @@ private struct AmountPrivacy: ViewModifier {
             .frame(minWidth: width, alignment: alignment)
             .overlay(alignment: alignment) {
                 if masked {
-                    AmountMask(width: width, tint: tint, large: large)
+                    AmountMask(width: width, tint: tint, height: large ? 24 : 12)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("金额已隐藏")
                         .allowsHitTesting(false)
@@ -103,9 +99,10 @@ struct AmountText: View {
     let style: AmountStyle
     var hidden: Bool = false
     var signed: Bool = false
+    var alignment: Alignment? = nil
 
     var body: some View {
-        AmountLabel(text: money.formatted(value, signed: signed), style: style, hidden: hidden)
+        AmountLabel(text: money.formatted(value, signed: signed), style: style, hidden: hidden, alignment: alignment)
             .foregroundStyle(Color.appPrimaryText)
     }
 }
@@ -114,6 +111,7 @@ struct AmountLabel: View {
     let text: String
     let style: AmountStyle
     var hidden: Bool = false
+    var alignment: Alignment? = nil
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -124,7 +122,8 @@ struct AmountLabel: View {
             Text(text).appNumber(style == .hero ? .row : style)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .privateAmount(width: style == .hero ? 152 : 76, alignment: style == .hero ? .leading : .trailing,
+        .privateAmount(width: style == .hero ? 152 : 76,
+                       alignment: alignment ?? (style == .hero ? .leading : .trailing),
                        hidden: hidden, large: style == .hero)
     }
 }

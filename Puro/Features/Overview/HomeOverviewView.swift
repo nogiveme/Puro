@@ -7,8 +7,6 @@ struct HomeOverviewView: View {
     @Environment(QuoteRefreshController.self) private var refreshController
     @Environment(ExchangeRateStore.self) private var exchangeRates
     @Environment(\.displayCurrency) private var money
-    @Environment(\.appAccent) private var accent
-    @Environment(\.appOnAccent) private var onAccent
     @Query(sort: \AssetAccount.sortOrder) private var accounts: [AssetAccount]
     @Query(sort: \DailySnapshot.day) private var snapshots: [DailySnapshot]
     @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
@@ -20,26 +18,28 @@ struct HomeOverviewView: View {
     @ScaledMetric(relativeTo: .subheadline) private var labelHeight: CGFloat = 20
     @State private var expanded: Bool
     @State private var presentingAllocation = false
-    @State private var pending: HomeAction?
+    @State private var pendingEdit: CategoryEditRequest?
     @State private var editing = false
     private let allocationEnabled: Bool
 
-    private enum HomeAction {
-        case navigate(Route)
-        case edit(CategoryEditRequest)
-    }
-
-    private var canPresent: Bool {
-        allocationEnabled && pending == nil && AllocationDrawerLayout.canPresent(
+    private var homeAvailable: Bool {
+        AllocationDrawerLayout.canPresent(
             atRoot: router.path.isEmpty, locked: privacy?.isLocked == true,
-            hasOtherSheet: editing || router.quickAction != nil
+            hasOtherSheet: pendingEdit != nil || editing || router.quickAction != nil
         )
     }
 
-    // 首页和图表共用同一出口，等系统完成 dismiss 后再切换展示层。
-    private func request(_ action: HomeAction) {
-        guard pending == nil else { return }
-        pending = action
+    // 同一次点击启动抽屉退场和页面导航。路径变为非空后，重复点击不再入栈。
+    private func navigate(_ route: Route) {
+        guard homeAvailable else { return }
+        presentingAllocation = false
+        router.push(route)
+    }
+
+    // 分类编辑器也是 sheet，仍需等抽屉关闭后再展示。
+    private func editCategory(_ category: CustomAssetCategory? = nil) {
+        guard homeAvailable else { return }
+        pendingEdit = CategoryEditRequest(category: category)
         if presentingAllocation {
             presentingAllocation = false
         } else {
@@ -49,15 +49,11 @@ struct HomeOverviewView: View {
 
     private func finishDismissal() {
         expanded = false
-        defer { pending = nil }
-        guard privacy?.isLocked != true, router.path.isEmpty else { return }
-        switch pending {
-        case .navigate(let route): router.push(route)
-        case .edit(let request):
-            editing = true
-            categoryEditor = request
-        case nil: break
-        }
+        guard let request = pendingEdit else { return }
+        pendingEdit = nil
+        guard homeAvailable else { return }
+        editing = true
+        categoryEditor = request
     }
 
     private struct CategoryEditRequest: Identifiable {
@@ -92,14 +88,12 @@ struct HomeOverviewView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Color.clear.frame(height: handleHeight)
         }
-        .onChange(of: canPresent, initial: true) { _, allowed in
+        .onChange(of: allocationEnabled && homeAvailable, initial: true) { _, allowed in
             presentingAllocation = allowed
         }
         .sheet(isPresented: $presentingAllocation, onDismiss: finishDismissal) {
             AllocationSheet(segments: summary.shares.filter { $0.total > 0 },
-                            handleHeight: handleHeight, expanded: $expanded) { route in
-                request(.navigate(route))
-            }
+                            handleHeight: handleHeight, expanded: $expanded, open: navigate)
         }
         .appScreenBackground()
         .toolbar(.hidden, for: .navigationBar)
@@ -115,7 +109,7 @@ struct HomeOverviewView: View {
             HStack(spacing: 2) {
                 title
                 Spacer(minLength: 0)
-                CaptureButton { request(.navigate(.capture)) }
+                CaptureButton { navigate(.capture) }
                 headerActions
             }
             VStack(alignment: .leading, spacing: 4) {
@@ -125,7 +119,7 @@ struct HomeOverviewView: View {
                     headerActions
                 }
                 HStack {
-                    CaptureButton { request(.navigate(.capture)) }
+                    CaptureButton { navigate(.capture) }
                     Text("截图记账").appFont(.subheadline).foregroundStyle(Color.appSecondaryText)
                 }
             }
@@ -152,22 +146,20 @@ struct HomeOverviewView: View {
 
     private var headerActions: some View {
         HStack(spacing: 0) {
-            Button { request(.navigate(.settings)) } label: {
+            Button { navigate(.settings) } label: {
                 Image(systemName: "gearshape")
                     .appSymbol(.action)
                     .foregroundStyle(Color.appPrimaryText)
                     .frame(width: 34, height: 34)
-                    .background(Color.appCard, in: Circle())
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel("设置")
-            Button { request(.edit(CategoryEditRequest())) } label: {
+            Button { editCategory() } label: {
                 Image(systemName: "plus")
                     .appSymbol(.action)
-                    .foregroundStyle(onAccent)
+                    .foregroundStyle(Color.appPrimaryText)
                     .frame(width: 34, height: 34)
-                    .background(accent, in: Circle())
                     .frame(width: 44, height: 44, alignment: .trailing)
                     .contentShape(Rectangle())
             }
@@ -181,7 +173,7 @@ struct HomeOverviewView: View {
     private func hero(_ summary: PortfolioSummary) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Button {
-                request(.navigate(.trend))
+                navigate(.trend)
             } label: {
                 AmountText(value: summary.netWorth, style: .hero, hidden: amountsHidden)
                     .contentShape(Rectangle())
@@ -210,7 +202,7 @@ struct HomeOverviewView: View {
     private func cards(_ summary: PortfolioSummary) -> some View {
         VStack(spacing: 10) {
             ForEach(summary.shares) { item in
-                Button { request(.navigate(item.route)) } label: {
+                Button { navigate(item.route) } label: {
                     CategoryCard(category: item.category, amount: item.total, hidden: amountsHidden,
                                  customTitle: item.customTitle, paletteIndex: item.paletteIndex)
                 }
@@ -219,7 +211,7 @@ struct HomeOverviewView: View {
                     if let id = item.customCategoryID,
                        let category = categories.first(where: { $0.id == id && !$0.isArchived }) {
                         Button("编辑与排序", systemImage: "pencil") {
-                            request(.edit(CategoryEditRequest(category: category)))
+                            editCategory(category)
                         }
                     }
                 }

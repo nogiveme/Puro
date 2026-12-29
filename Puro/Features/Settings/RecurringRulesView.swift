@@ -99,11 +99,7 @@ struct RecurringRulesView: View {
         .navigationTitle("自动记账与提醒")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Color.appBackground, for: .navigationBar)
-        .navigationBarBackButtonHidden(true)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                NavigationBackButton(label: "设置")
-            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     editorTarget = RecurringRuleTarget(rule: nil)

@@ -54,11 +54,7 @@ struct InvestmentDetailView: View {
         .navigationTitle(account?.name ?? "持仓详情")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Color.appBackground, for: .navigationBar)
-        .navigationBarBackButtonHidden(true)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                NavigationBackButton(label: "投资理财")
-            }
             ToolbarItem(placement: .topBarTrailing) {
                 if let account {
                     Button {

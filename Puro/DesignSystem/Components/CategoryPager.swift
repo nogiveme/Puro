@@ -46,11 +46,12 @@ private struct CategoryIndicator: Shape {
     }
 }
 
-struct CategoryPager<Item: Hashable & Sendable, Page: View>: View {
+struct CategoryPager<Item: Hashable & Sendable, Accessory: View, Page: View>: View {
     let items: [Item]
     @Binding var selection: Item
     let titles: [String]
     let pages: [Page]
+    let accessory: Accessory
     let spacing: CGFloat
 
     @Environment(\.appAccent) private var accent
@@ -63,11 +64,13 @@ struct CategoryPager<Item: Hashable & Sendable, Page: View>: View {
     @GestureState private var sliderProgress: CGFloat? = nil
 
     init(items: [Item], selection: Binding<Item>, spacing: CGFloat = 16,
+         @ViewBuilder accessory: () -> Accessory = { EmptyView() },
          title: (Item) -> String, @ViewBuilder page: (Item) -> Page) {
         self.items = items
         self._selection = selection
         titles = items.map(title)
         pages = items.map(page)
+        self.accessory = accessory()
         self.spacing = spacing
     }
 
@@ -78,15 +81,19 @@ struct CategoryPager<Item: Hashable & Sendable, Page: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: spacing) {
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal) {
-                    strip.frame(minHeight: 44)
+            HStack(spacing: 0) {
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal) {
+                        strip.frame(minHeight: 44)
+                    }
+                    .scrollIndicators(.hidden)
+                    .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                    .onChange(of: selection) { _, value in
+                        withAnimation(animation) { proxy.scrollTo(value) }
+                    }
                 }
-                .scrollIndicators(.hidden)
-                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-                .onChange(of: selection) { _, value in
-                    withAnimation(animation) { proxy.scrollTo(value) }
-                }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+                accessory
             }
             pager
                 .padding(.horizontal, -Theme.Spacing.screen)
@@ -125,7 +132,6 @@ struct CategoryPager<Item: Hashable & Sendable, Page: View>: View {
         } action: { _, value in
             scrollProgress = value
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .frame(height: heights[selection], alignment: .top)
     }
 
@@ -136,7 +142,7 @@ struct CategoryPager<Item: Hashable & Sendable, Page: View>: View {
 
     private var strip: some View {
         let gap = CategoryPaging.gap
-        let fits = sizes.reduce(0, +) + gap * CGFloat(items.count - 1) <= width - 2 * Theme.Spacing.screen
+        let fits = sizes.reduce(0, +) + gap * CGFloat(items.count - 1) <= width
         return HStack(spacing: gap) {
             ForEach(items.indices, id: \.self) { i in
                 Button { select(i) } label: {

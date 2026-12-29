@@ -8,7 +8,6 @@ struct AllocationSheet: View {
 
     @Environment(PrivacyManager.self) private var privacy: PrivacyManager?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     private var compact: PresentationDetent { .height(handleHeight) }
 
     var body: some View {
@@ -47,26 +46,9 @@ struct AllocationSheet: View {
     }
 
     private var handle: some View {
-        VStack(spacing: 9) {
+        VStack(spacing: 24) {
             Capsule().fill(Color.appTertiaryText.opacity(0.6)).frame(width: 36, height: 4)
-            Text("资产分配")
-                .appFont(.sectionTitle)
-                .foregroundStyle(Color.appSecondaryText)
-            if !segments.isEmpty {
-                GeometryReader { proxy in
-                    let total = segments.reduce(0) { $0 + $1.total }
-                    let width = max(0, proxy.size.width - CGFloat(segments.count - 1) * 2)
-                    HStack(spacing: 2) {
-                        ForEach(segments) { segment in
-                            Rectangle()
-                                .fill(segment.colors.stripe)
-                                .frame(width: width * CGFloat(segment.total / total))
-                        }
-                    }
-                    .clipShape(Capsule())
-                }
-                .frame(height: 6)
-            }
+            AllocationBar(segments: segments)
         }
         .padding(.horizontal, Theme.Spacing.screen)
         .frame(maxWidth: .infinity)
@@ -77,5 +59,35 @@ struct AllocationSheet: View {
         .accessibilityAddTraits(.isButton)
         .onTapGesture { toggle() }
         .accessibilityAction { toggle() }
+    }
+}
+
+struct AllocationBar: View {
+    let segments: [CategoryShare]
+    private let height: CGFloat = 18
+    @Environment(\.redactionReasons) private var redactionReasons
+    @AppStorage(SettingsKey.amountsHidden) private var amountsHidden = false
+
+    var body: some View {
+        if amountsHidden || redactionReasons.contains(.privacy) {
+            AmountMask(height: height)
+        } else if segments.isEmpty {
+            Color.clear.frame(height: height)
+        } else {
+            GeometryReader { proxy in
+                let total = segments.reduce(0) { $0 + $1.total }
+                let width = max(0, proxy.size.width - CGFloat(segments.count - 1) * 2)
+                HStack(spacing: 2) {
+                    ForEach(segments) { segment in
+                        Rectangle()
+                            .fill(segment.colors.stripe)
+                            .frame(width: width * CGFloat(segment.total / total))
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+            }
+            .frame(height: height)
+            .privacySensitive()
+        }
     }
 }

@@ -39,6 +39,32 @@ final class GraphiteScreenshotTests: XCTestCase {
         }
     }
 
+    func testPrivateAllocationBarConcealsSegmentsAndProportions() throws {
+        let suite = "AllocationBar-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        func render(_ segments: [CategoryShare], hidden: Bool) throws -> Data {
+            defaults.set(hidden, forKey: SettingsKey.amountsHidden)
+            let view = AllocationBar(segments: segments)
+                .frame(width: 320)
+                .background(Color.white)
+                .environment(\.colorScheme, .light)
+                .defaultAppStorage(defaults)
+            let image = try XCTUnwrap(ImageRenderer(content: view).uiImage)
+            XCTAssertEqual(image.size, CGSize(width: 320, height: 18))
+            return try XCTUnwrap(image.pngData())
+        }
+
+        let split = [CategoryShare(category: .investment, total: 75, share: 0.75),
+                     CategoryShare(category: .liquid, total: 25, share: 0.25)]
+        let single = [CategoryShare(category: .liquid, total: 100, share: 1)]
+        let mask = try render(split, hidden: true)
+        XCTAssertNotEqual(mask, try render(split, hidden: false))
+        XCTAssertEqual(mask, try render(single, hidden: true))
+        XCTAssertEqual(mask, try render([], hidden: true))
+    }
+
     func testGraphiteScreens() async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let container = PreviewSeeder.previewContainer()

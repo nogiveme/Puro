@@ -73,11 +73,7 @@ struct TrendAndReportView: View {
         .navigationTitle("净资产走势")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Color.appBackground, for: .navigationBar)
-        .navigationBarBackButtonHidden(true)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                NavigationBackButton()
-            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button {

@@ -79,10 +79,6 @@ struct InvestmentView: View {
         .navigationTitle("投资理财")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Color.appBackground, for: .navigationBar)
-        .navigationBarBackButtonHidden(true)
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) { NavigationBackButton(label: "资产") }
-        }
         .sheet(item: $editorTarget) { target in
             AccountEditorView(
                 category: .investment, account: target.account,

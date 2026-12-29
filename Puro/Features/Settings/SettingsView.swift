@@ -46,12 +46,6 @@ struct SettingsView: View {
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Color.appBackground, for: .navigationBar)
-        .navigationBarBackButtonHidden(true)
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                NavigationBackButton(label: "")
-            }
-        }
         .sheet(isPresented: $showThemes) {
             themePicker
                 .presentationDetents([.height(240), .large])
