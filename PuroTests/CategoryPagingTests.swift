@@ -11,8 +11,10 @@ final class CategoryPagingTests: XCTestCase {
                 frame.size.height = 38
                 let path = Theme.segmentShape.path(in: frame)
                 XCTAssertEqual(path.boundingRect, frame)
-                XCTAssertFalse(path.contains(frame.origin))
-                XCTAssertTrue(path.contains(CGPoint(x: frame.minX + 4, y: frame.minY + 4)))
+                // 用实际曲线路径取样，避开边界上的点。
+                let outline = path.cgPath
+                XCTAssertFalse(outline.contains(CGPoint(x: frame.minX + 0.5, y: frame.minY + 0.5)))
+                XCTAssertTrue(outline.contains(CGPoint(x: frame.minX + 4, y: frame.minY + 4)))
             }
         }
     }
