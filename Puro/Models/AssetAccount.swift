@@ -8,6 +8,7 @@ import SwiftData
 final class AssetAccount {
     var id: UUID = UUID()
     var name: String = ""
+    var investmentAlias: String?
     var categoryRaw: String = AssetCategory.liquid.rawValue
     var subTypeRaw: String = InvestmentSubType.other.rawValue
     var ticker: String = ""
@@ -96,7 +97,16 @@ extension AssetAccount {
     }
 
     var subType: InvestmentSubType {
-        InvestmentSubType(rawValue: subTypeRaw) ?? .other
+        if category == .investment && HoldingsMarket.isETFFeeder(name) { return .fund }
+        return InvestmentSubType(rawValue: subTypeRaw) ?? .other
+    }
+
+    var holdingDisplayName: String {
+        if let alias = investmentAlias?.trimmingCharacters(in: .whitespacesAndNewlines), !alias.isEmpty {
+            return alias
+        }
+        if !name.isEmpty { return name }
+        return ticker.isEmpty ? subType.title : ticker
     }
 
     var hasKnownCost: Bool {
@@ -104,7 +114,8 @@ extension AssetAccount {
     }
 
     var usesExchangeQuotes: Bool {
-        subType == .stock || isExchangeTradedFund ||
+        guard !HoldingsMarket.isETFFeeder(name) else { return false }
+        return subType == .stock || isExchangeTradedFund ||
         (subType == .fund && name.localizedCaseInsensitiveContains("ETF") && HoldingsMarket.isETF(ticker))
     }
 

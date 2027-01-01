@@ -16,9 +16,11 @@ final class GraphiteScreenshotTests: XCTestCase {
         let suite = "HoldingRow-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        func render(balance: Double, hidden: Bool, size: DynamicTypeSize = .large) throws -> UIImage {
-            let account = AssetAccount(name: "贵州茅台", category: .investment, subType: .stock,
+        func render(balance: Double, hidden: Bool, size: DynamicTypeSize = .large,
+                    name: String = "贵州茅台", alias: String? = nil) throws -> UIImage {
+            let account = AssetAccount(name: name, category: .investment, subType: .stock,
                                        ticker: "600519", balance: balance, costBasis: 10_000)
+            account.investmentAlias = alias
             let view = InvestmentHoldingRow(account: account, hidden: hidden, redUp: true)
                 .frame(width: 280)
                 .background(Color.appCard)
@@ -32,6 +34,10 @@ final class GraphiteScreenshotTests: XCTestCase {
         let loss = try render(balance: 9_000, hidden: true)
         let longAmount = try render(balance: 123_456_789.12, hidden: true)
         XCTAssertEqual(normal.size, CGSize(width: 280, height: 72))
+        let fund = "易方达中证红利低波动ETF联接发起式A"
+        XCTAssertEqual(try render(balance: 0, hidden: false, name: fund).size, normal.size)
+        XCTAssertEqual(try render(balance: 9_028.92, hidden: false, name: fund).size, normal.size)
+        XCTAssertEqual(try render(balance: 11_000, hidden: false, alias: fund).size, normal.size)
         XCTAssertEqual(normal.size, masked.size)
         XCTAssertNotEqual(normal.pngData(), masked.pngData())
         XCTAssertEqual(masked.pngData(), loss.pngData())

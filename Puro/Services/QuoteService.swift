@@ -30,6 +30,11 @@ struct InstrumentSuggestion: Identifiable, Codable, Equatable, Sendable {
     let marketLabel: String
 
     var id: String { code + "-" + kind.rawValue }
+
+    // 场内 ETF 用股票行情，但持仓类型仍是基金。
+    var holdingType: InvestmentSubType {
+        kind == .fund || HoldingsMarket.isETF(code) ? .fund : .stock
+    }
 }
 
 enum QuoteError: LocalizedError, Sendable, Equatable {
@@ -202,7 +207,9 @@ enum QuoteParser {
 
             let classify = (row.Classify ?? "").lowercased()
             let kind: InstrumentKind
-            if name.localizedCaseInsensitiveContains("ETF") {
+            if classify.contains("otcfund") || HoldingsMarket.isETFFeeder(name) {
+                kind = .fund
+            } else if HoldingsMarket.isETF(code) && name.localizedCaseInsensitiveContains("ETF") {
                 kind = .stock
             } else if classify.contains("fund") {
                 kind = .fund

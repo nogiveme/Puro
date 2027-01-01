@@ -36,6 +36,28 @@ final class HoldingsCaptureTests: XCTestCase {
         return input
     }
 
+    func testFeederCannotMatchStockWithSameCodeDuringCapture() throws {
+        var row = try XCTUnwrap(example().rows.first { $0.ticker == "000001" })
+        XCTAssertNoThrow(try row.validated())
+        row.name = "测试ETF联接C"
+        XCTAssertThrowsError(try row.validated())
+    }
+
+    func testHoldingAliasPersistsSeparatelyFromName() throws {
+        let container = try ModelContainerFactory.makeInMemory()
+        let name = "博时中债0-3年国开行债券ETF联接A"
+        let holding = AssetAccount(name: name, category: .investment, subType: .fund, ticker: "012692")
+        holding.investmentAlias = "国开债A"
+        container.mainContext.insert(holding)
+        try container.mainContext.save()
+        let context = ModelContext(container)
+        let saved = try XCTUnwrap(context.fetch(FetchDescriptor<AssetAccount>()).first)
+        XCTAssertEqual(saved.name, name)
+        XCTAssertEqual(saved.holdingDisplayName, "国开债A")
+        saved.investmentAlias = nil
+        XCTAssertEqual(saved.holdingDisplayName, name)
+    }
+
     func testSplitAndRetryThenUndo() throws {
         let container = try ModelContainerFactory.makeInMemory()
         let context = container.mainContext

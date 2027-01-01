@@ -4,8 +4,8 @@ import CoreGraphics
 
 final class CandleWindowTests: XCTestCase {
     func testHorizontalSwipeDestinationsAndVerticalRejection() {
-        XCTAssertEqual(AllocationPage.destination(for: CGPoint(x: 75, y: 12)), .history)
-        XCTAssertEqual(AllocationPage.destination(for: CGPoint(x: -75, y: 12)), .assets)
+        XCTAssertEqual(AllocationPage.destination(for: CGPoint(x: 75, y: 12)), .assets)
+        XCTAssertEqual(AllocationPage.destination(for: CGPoint(x: -75, y: 12)), .history)
         XCTAssertNil(AllocationPage.destination(for: CGPoint(x: -20, y: 0)))
         XCTAssertNil(AllocationPage.destination(for: CGPoint(x: -90, y: 95)))
     }

@@ -154,6 +154,34 @@ final class QuoteParserTests: XCTestCase {
         XCTAssertEqual(suggestions[2].kind, .stock) // ETF 走股票行情
     }
 
+    func testETFFeederUsesFundQuotesAndKeepsOriginalIdentity() {
+        let json = #"""
+        {"QuotationCodeTable":{"Data":[
+            {"Code":"012692","Name":"博时中债0-3年国开行债券ETF联接A","Classify":"OTCFUND"},
+            {"Code":"020602","Name":"易方达中证红利低波动ETF联接发起式A","Classify":"Fund"},
+            {"Code":"510300","Name":"沪深300ETF","Classify":"Fund"}
+        ]}}
+        """#
+        let items = QuoteParser.eastmoneySearch(from: Data(json.utf8))
+        XCTAssertEqual(items.map(\.kind), [.fund, .fund, .stock])
+        XCTAssertEqual(items.map(\.holdingType), [.fund, .fund, .fund])
+        for item in items.prefix(2) {
+            let old = AssetAccount(name: item.name, category: .investment, subType: .stock, ticker: item.code)
+            old.isExchangeTradedFund = true
+            old.investmentAlias = "  自选  "
+            XCTAssertEqual(old.holdingDisplayName, "自选")
+            XCTAssertTrue(InvestmentFilter.fund.matches(old))
+            XCTAssertFalse(InvestmentFilter.stock.matches(old))
+            XCTAssertEqual(old.quoteKey, "fund." + item.code)
+            old.investmentAlias = " "
+            XCTAssertEqual(old.holdingDisplayName, item.name)
+        }
+        let stock = AssetAccount(name: "贵州茅台", category: .investment, subType: .stock, ticker: "600519")
+        stock.investmentAlias = "ETF联接A"
+        XCTAssertEqual(stock.subType, .stock)
+        XCTAssertTrue(stock.usesExchangeQuotes)
+    }
+
     func testEastmoneySearchDeduplicatesCodeAndKind() {
         let json = #"{"QuotationCodeTable":{"Data":[{"Code":"600519","Name":"贵州茅台","Classify":"AStock","SecurityTypeName":"沪A"},{"Code":"600519","Name":"贵州茅台","Classify":"AStock","SecurityTypeName":"沪A"}]}}"#
         XCTAssertEqual(QuoteParser.eastmoneySearch(from: Data(json.utf8)).count, 1)

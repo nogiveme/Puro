@@ -225,7 +225,7 @@ struct AddInvestmentView: View {
                         .lineLimit(1)
                 }
 
-                Text(suggestion.kind == .fund ? "基金" : "股票")
+                Text(suggestion.holdingType.title)
                     .appFont(.caption)
                     .foregroundStyle(Color.appSecondaryText)
                     .padding(.horizontal, 6)
@@ -295,9 +295,9 @@ struct AddInvestmentView: View {
         let created = AssetAccount(
             name: suggestion.name,
             category: .investment,
-            subType: suggestion.kind == .fund || HoldingsMarket.isETF(suggestion.code) ? .fund : .stock,
+            subType: suggestion.holdingType,
             ticker: suggestion.code,
-            symbolName: suggestion.kind == .fund ? "chart.pie.fill" : "chart.line.uptrend.xyaxis",
+            symbolName: suggestion.holdingType == .fund ? "chart.pie.fill" : "chart.line.uptrend.xyaxis",
             brandHex: AssetCategory.investment.defaultBrandHex,
             balance: 0,
             costBasis: 0,

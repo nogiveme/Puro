@@ -330,21 +330,24 @@ struct InvestmentHoldingRow: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            if !typeSize.isAccessibilitySize {
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 8) {
+                    identity
+                    ValueRow(label: amount, value: change)
+                }
+            } else {
                 HStack(spacing: 9) {
                     identity
-                    Spacer(minLength: 0)
+                        .frame(minWidth: 84, maxWidth: .infinity, alignment: .leading)
                     VStack(alignment: .trailing, spacing: 4) {
                         amount
                         change
                     }
-                    .fixedSize()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .layoutPriority(1)
                 }
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                identity
-                ValueRow(label: amount, value: change)
             }
         }
         .padding(.horizontal, 16)
@@ -355,18 +358,27 @@ struct InvestmentHoldingRow: View {
     }
 
     private var identity: some View {
-        let title = account.name.isEmpty ? account.ticker : account.name
-        let code = account.ticker
-        return VStack(alignment: .leading, spacing: 4) {
-            Text(title.isEmpty ? account.subType.title : title)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(account.holdingDisplayName)
                 .appFont(.body)
                 .foregroundStyle(Color.appPrimaryText)
-            if !code.isEmpty && code != title {
-                Text(code).appFont(.footnote).monospacedDigit()
-                    .foregroundStyle(Color.appSecondaryText)
-            }
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Text(holdingSubtitle)
+                .appFont(.footnote)
+                .monospacedDigit()
+                .foregroundStyle(Color.appSecondaryText)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
         }
         .multilineTextAlignment(.leading)
+    }
+
+    private var holdingSubtitle: String {
+        guard HoldingsMarket.isETFFeeder(account.name) else { return account.displaySubtitle }
+        let suffix = account.name.trimmingCharacters(in: .whitespacesAndNewlines).suffix(1).uppercased()
+        let shareClass = ["A", "B", "C", "E", "I", "Y"].contains(suffix) ? suffix : ""
+        let type = "ETF联接" + shareClass
+        return account.ticker.isEmpty ? type : "\(account.ticker) · \(type)"
     }
 
     private var amount: some View {

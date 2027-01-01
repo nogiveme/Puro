@@ -8,7 +8,7 @@ enum AllocationPage: Int, CaseIterable {
 
     static func destination(for translation: CGPoint) -> Self? {
         guard abs(translation.x) >= 34, abs(translation.x) > 1.15 * abs(translation.y) else { return nil }
-        return translation.x < 0 ? .assets : .history
+        return translation.x < 0 ? .history : .assets
     }
 }
 

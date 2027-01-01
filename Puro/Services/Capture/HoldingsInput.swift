@@ -2,6 +2,11 @@ import Foundation
 
 /// 只自动估值已支持的沪深人民币股票及场内 ETF，其他市场保留为草稿。
 enum HoldingsMarket {
+    // 联接基金持有 ETF，本身按场外基金净值估价。
+    static func isETFFeeder(_ name: String) -> Bool {
+        name.localizedCaseInsensitiveContains("ETF") && name.contains("联接")
+    }
+
     static func isETF(_ ticker: String) -> Bool {
         ticker.count == 6 && ticker.allSatisfy { $0.isASCII && $0.isNumber }
             && ["51", "52", "56", "58", "159"].contains(where: { ticker.hasPrefix($0) })
@@ -90,6 +95,9 @@ struct HoldingInput: Identifiable, Equatable {
     func validated() throws -> Values {
         guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw HoldingsIssue("请补充证券名称。")
+        }
+        guard !HoldingsMarket.isETFFeeder(name) else {
+            throw HoldingsIssue("\(name) · 场外联接基金请在投资理财中通过「新增持仓」添加。")
         }
         guard HoldingsMarket.supports(ticker) else {
             throw HoldingsIssue("\(name) · 请核对六位代码，仅支持沪深 A 股和场内 ETF。")

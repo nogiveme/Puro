@@ -25,6 +25,8 @@ struct AccountEditorView: View {
     @Query(sort: \InvestmentAccount.sortOrder) private var investmentAccounts: [InvestmentAccount]
 
     @State private var name: String
+    @State private var investmentAlias: String
+    @State private var openedAlias: String?
     @State private var institution: String
     @State private var ticker: String
     @State private var subType: InvestmentSubType
@@ -78,6 +80,8 @@ struct AccountEditorView: View {
         let storedInstitution = account?.institution ?? cardSelection?.issuer ?? ""
         _opened = State(initialValue: account.map(HoldingState.init))
         _openedInstitution = State(initialValue: storedInstitution)
+        _openedAlias = State(initialValue: account?.investmentAlias)
+        _investmentAlias = State(initialValue: account?.investmentAlias ?? "")
         _name = State(initialValue: account?.name ?? cardSelection?.name ?? "")
         _institution = State(initialValue: storedInstitution)
         _ticker = State(initialValue: account?.ticker ?? "")
@@ -276,6 +280,7 @@ struct AccountEditorView: View {
                     placeholder: "搜索标的后自动填入"
                 )
                 tickerSearchField
+                labeledField("自定义简称（选填）", text: $investmentAlias, placeholder: "仅用于持仓列表，留空显示原名")
                 investmentAccountField
                 subtypePicker
             } else {
@@ -381,11 +386,17 @@ struct AccountEditorView: View {
         .task(id: query) { [model = searchModel, query] in
             await model.search(query)
         }
+        .onChange(of: ticker) { previous, current in
+            let code = current.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard code != previous.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
+            investmentAlias = code == opened?.ticker ? (openedAlias ?? "") : ""
+        }
         .onChange(of: searchModel.quote) { _, quote in
             guard let quote else { return }
             let normalizedTicker = ticker.trimmingCharacters(in: .whitespacesAndNewlines)
-            // 基金兜底行情没有名称（name == ticker），不要覆盖搜索得到的标的名称。
-            guard quote.ticker == normalizedTicker, quote.name != quote.ticker else { return }
+            // 同代码可能同时有股票和场外基金，行情只用于补空，不能覆盖已选标的或原名。
+            guard quote.ticker == normalizedTicker, quote.name != quote.ticker,
+                  name.isEmpty || name == normalizedTicker else { return }
             name = quote.name
         }
     }
@@ -409,7 +420,7 @@ struct AccountEditorView: View {
 
             Spacer(minLength: 6)
 
-            Text(suggestion.kind == .fund ? "基金" : "股票")
+            Text(suggestion.holdingType.title)
                 .appFont(.footnote)
                 .foregroundStyle(accent)
                 .padding(.horizontal, 7)
@@ -424,7 +435,7 @@ struct AccountEditorView: View {
     private func applySuggestion(_ suggestion: InstrumentSuggestion) {
         ticker = suggestion.code
         name = suggestion.name
-        subType = suggestion.kind == .fund || HoldingsMarket.isETF(suggestion.code) ? .fund : .stock
+        subType = suggestion.holdingType
         tickerFocused = false
     }
 
@@ -707,7 +718,9 @@ struct AccountEditorView: View {
             errorMessage = "请在「电子钱包」中添加这类账户"
             return
         }
-        let resolvedSubType: InvestmentSubType = category == .investment ? subType : .other
+        let alias = investmentAlias.trimmingCharacters(in: .whitespacesAndNewlines)
+        let feeder = HoldingsMarket.isETFFeeder(resolvedName)
+        let resolvedSubType: InvestmentSubType = category == .investment ? (feeder ? .fund : subType) : .other
         let resolvedSymbol: String
         let resolvedBrandHex = selectedBrandHex.isEmpty ? category.defaultBrandHex : selectedBrandHex
         if category == .investment {
@@ -754,6 +767,7 @@ struct AccountEditorView: View {
                 edit.autosaveEnabled = false
                 guard let account = try edit.fetch(FetchDescriptor<AssetAccount>()).first(where: { $0.id == opened.id }),
                       !account.isArchived, account.name == opened.name, account.institution == openedInstitution,
+                      account.investmentAlias == openedAlias,
                       account.groupID == openedGroupID, account.groupName == openedGroupName,
                       account.artworkID == nil || trimmedInstitution == openedInstitution,
                       account.ticker == opened.ticker, account.shares == opened.quantity, account.costBasis == opened.cost,
@@ -777,7 +791,8 @@ struct AccountEditorView: View {
                     }
                     account.investmentAccountID = owners.first?.id
                     account.investmentAccountName = resolvedInvestmentAccount
-                    account.isExchangeTradedFund = HoldingsMarket.isETF(trimmedTicker) &&
+                    account.investmentAlias = alias.isEmpty ? nil : alias
+                    account.isExchangeTradedFund = !feeder && HoldingsMarket.isETF(trimmedTicker) &&
                         (resolvedSubType == .stock || resolvedName.localizedCaseInsensitiveContains("ETF") ||
                          (account.ticker == trimmedTicker && account.usesExchangeQuotes))
                     if account.costBasis != cost || account.hasKnownCost != (status == "known") {
@@ -823,7 +838,8 @@ struct AccountEditorView: View {
                 if category == .investment {
                     created.investmentAccountID = owners.first?.id
                     created.costStatusRaw = status
-                    created.isExchangeTradedFund = HoldingsMarket.isETF(trimmedTicker) &&
+                    created.investmentAlias = alias.isEmpty ? nil : alias
+                    created.isExchangeTradedFund = !feeder && HoldingsMarket.isETF(trimmedTicker) &&
                         (resolvedSubType == .stock || resolvedName.localizedCaseInsensitiveContains("ETF"))
                 }
                 if let cardSelection, category == .liquid, cardSelection.category == .liquid {

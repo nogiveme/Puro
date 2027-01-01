@@ -51,7 +51,7 @@ struct InvestmentDetailView: View {
         }
         .scrollIndicators(.hidden)
         .appScreenBackground()
-        .navigationTitle(account?.name ?? "持仓详情")
+        .navigationTitle("持仓详情")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Color.appBackground, for: .navigationBar)
         .toolbar {
@@ -80,6 +80,10 @@ struct InvestmentDetailView: View {
             redUpGreenDown: redUpGreenDown
         )
         return VStack(spacing: 8) {
+            Text(account.name)
+                .appFont(.sectionTitle)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             Text(account.ticker.isEmpty ? account.subType.title : "\(account.ticker) · \(account.subType.title)")
                 .appFont(.footnote)
                 .foregroundStyle(Color.appSecondaryText)

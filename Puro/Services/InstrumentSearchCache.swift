@@ -52,7 +52,7 @@ actor InstrumentSearchCache {
 
     nonisolated static var defaultFileURL: URL? {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("puro-instrument-search-cache.json")
+            .appendingPathComponent("puro-instrument-search-cache-v2.json")
     }
 
     private func loadIfNeeded() {
