@@ -5,6 +5,7 @@ struct AllocationSheet: View {
     let handleHeight: CGFloat
     @Binding var expanded: Bool
     let open: (Route) -> Void
+    @State private var page: AllocationPage = .assets
 
     @Environment(PrivacyManager.self) private var privacy: PrivacyManager?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -17,13 +18,15 @@ struct AllocationSheet: View {
             } else {
                 VStack(spacing: 0) {
                     handle
-                    AllocationPages(shares: segments, open: open)
+                    AllocationPages(shares: segments, open: open, page: page, select: select)
                         .frame(height: max(0, proxy.size.height - handleHeight))
                         .clipped()
                         .allowsHitTesting(expanded)
                         .accessibilityHidden(!expanded)
                 }
                 .clipped()
+                .contentShape(Rectangle())
+                .gesture(AllocationSwipe(enabled: expanded, select: select))
             }
         }
         .presentationDetents([compact, .large], selection: Binding(
@@ -35,6 +38,10 @@ struct AllocationSheet: View {
         .presentationDragIndicator(.hidden)
         .interactiveDismissDisabled()
         .accessibilityAction(.escape) { expanded = false }
+    }
+
+    private func select(_ destination: AllocationPage) {
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) { page = destination }
     }
 
     private func toggle() {

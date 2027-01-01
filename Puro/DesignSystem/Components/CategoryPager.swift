@@ -42,7 +42,7 @@ private struct CategoryIndicator: Shape {
     func path(in rect: CGRect) -> Path {
         var frame = CategoryPaging.indicator(widths: widths, progress: progress)
         frame.size.height = rect.height
-        return Capsule().path(in: frame)
+        return Theme.segmentShape.path(in: frame)
     }
 }
 
@@ -155,7 +155,7 @@ struct CategoryPager<Item: Hashable & Sendable, Accessory: View, Page: View>: Vi
             }
         }
         .foregroundStyle(Color.appPrimaryText)
-        .background(Color.appCard, in: Capsule())
+        .background(Color.appCard, in: Theme.segmentShape)
         .overlay {
             HStack(spacing: gap) {
                 ForEach(items.indices, id: \.self) { label($0) }

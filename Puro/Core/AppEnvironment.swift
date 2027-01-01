@@ -78,6 +78,16 @@ enum AppEnvironment {
     // 后台快捷指令只保存图片识别结果。正式账本维护由首个前台窗口触发。
     private static var didStart = false
 
+    static func refreshLedgerDay() {
+        guard didStart, !ModelContainerFactory.sharedStoreUnavailable else { return }
+        do {
+            // 不提交或回滚主上下文中尚未确认的编辑。
+            try SnapshotService.refreshDay(context: ModelContext(container))
+        } catch {
+            NSLog("每日快照更新失败，将在下次进入前台时重试")
+        }
+    }
+
     static func startForegroundLedger() {
         guard !didStart, ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
         didStart = true

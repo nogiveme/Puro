@@ -99,6 +99,7 @@ struct RecurringRuleEditorView: View {
                     Text("支出").tag(false)
                 }
                 .pickerStyle(.segmented)
+                .clipShape(Theme.segmentShape)
             }
 
             VStack(alignment: .leading, spacing: 6) {

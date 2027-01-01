@@ -1,7 +1,22 @@
 import XCTest
+import SwiftUI
 @testable import Puro
 
 final class CategoryPagingTests: XCTestCase {
+    func testSegmentCornersPreserveIndicatorBoundsDuringDrag() {
+        XCTAssertEqual(Theme.Radius.segment, 6)
+        for widths: [CGFloat] in [[73, 88, 73], [58, 58, 58]] {
+            for progress in stride(from: CGFloat.zero, through: 2, by: 0.25) {
+                var frame = CategoryPaging.indicator(widths: widths, progress: progress)
+                frame.size.height = 38
+                let path = Theme.segmentShape.path(in: frame)
+                XCTAssertEqual(path.boundingRect, frame)
+                XCTAssertFalse(path.contains(frame.origin))
+                XCTAssertTrue(path.contains(CGPoint(x: frame.minX + 4, y: frame.minY + 4)))
+            }
+        }
+    }
+
     func testWalletSliderFollowsTextWidthsAndGaps() {
         XCTAssertEqual(WalletSection.allCases.map(\.rawValue), ["借记卡", "电子钱包", "信用卡"])
         let widths: [CGFloat] = [73, 88, 73]

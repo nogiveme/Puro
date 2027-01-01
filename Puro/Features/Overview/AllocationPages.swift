@@ -1,76 +1,103 @@
 import SwiftUI
+import UIKit
+
+enum AllocationPage: Int, CaseIterable {
+    case assets, history
+
+    var title: String { self == .assets ? "总资产" : "资产 K 线" }
+
+    static func destination(for translation: CGPoint) -> Self? {
+        guard abs(translation.x) >= 34, abs(translation.x) > 1.15 * abs(translation.y) else { return nil }
+        return translation.x < 0 ? .assets : .history
+    }
+}
 
 struct AllocationPages: View {
     let shares: [CategoryShare]
     let open: (Route) -> Void
-    @State private var selection: Int? = 0
-    @State private var progress: CGFloat = 0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let page: AllocationPage
+    let select: (AllocationPage) -> Void
 
     var body: some View {
         VStack(spacing: 6) {
-            DrawerPicker(titles: ["总资产", "资产 K 线"], selected: selection ?? 0, progress: progress) { index in
-                withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { selection = index }
-            }
-            .padding(.horizontal, Theme.Spacing.screen)
-            .padding(.top, 8)
+            picker
+                .padding(.horizontal, Theme.Spacing.screen)
+                .padding(.top, 8)
 
-            ScrollView(.horizontal) {
-                LazyHStack(spacing: 0) {
+            Group {
+                switch page {
+                case .assets:
                     AllocationView(embedded: true, overviewShares: shares, onOpenCategory: open)
-                        .containerRelativeFrame(.horizontal)
-                        .id(0)
+                case .history:
                     NetWorthHistory(shares: shares)
-                        .containerRelativeFrame(.horizontal)
-                        .id(1)
                 }
-                .scrollTargetLayout()
             }
-            .scrollIndicators(.hidden)
-            .scrollTargetBehavior(.paging)
-            .scrollPosition(id: $selection, anchor: .center)
-            .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                CategoryPaging.progress(offset: geometry.contentOffset.x + geometry.contentInsets.leading,
-                                        width: geometry.containerSize.width, count: 2)
-            } action: { _, value in progress = value }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private var picker: some View {
+        let shape = Theme.segmentShape
+        return HStack(spacing: 0) {
+            ForEach(AllocationPage.allCases, id: \.self) { item in
+                Button { select(item) } label: {
+                    Text(item.title).appFont(.sectionTitle)
+                        .foregroundStyle(page == item ? Color.appCard : Color.appPrimaryText)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(page == item ? .isSelected : [])
+            }
+        }
+        .background {
+            GeometryReader { proxy in
+                let width = proxy.size.width / 2
+                shape.fill(Color.appPrimaryText)
+                    .frame(width: width)
+                    .offset(x: page == .history ? width : 0)
+            }
+            .background(Color.appBackground, in: shape)
+            .padding(.vertical, 2)
         }
     }
 }
 
-struct DrawerPicker: View {
-    let titles: [String]
-    let selected: Int
-    let progress: CGFloat
-    let select: (Int) -> Void
+/// 整个抽屉共用一个单指翻页手势。纵向滚动、长按查价和双指缩放各自处理。
+struct AllocationSwipe: UIGestureRecognizerRepresentable {
+    let enabled: Bool
+    let select: (AllocationPage) -> Void
 
-    private var labels: some View {
-        HStack(spacing: 0) {
-            ForEach(titles.indices, id: \.self) { i in
-                Button { select(i) } label: {
-                    Text(titles[i]).appFont(.sectionTitle)
-                        .frame(maxWidth: .infinity, minHeight: 42)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected == i ? .isSelected : [])
-            }
-        }
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = context.coordinator
+        pan.isEnabled = enabled
+        return pan
     }
 
-    var body: some View {
-        labels.foregroundStyle(Color.appPrimaryText)
-            .background(Color.appBackground, in: Capsule())
-            .overlay {
-                labels.foregroundStyle(Color.appCard)
-                    .background(Color.appPrimaryText)
-                    .mask {
-                        GeometryReader { proxy in
-                            let width = proxy.size.width / CGFloat(titles.count)
-                            Capsule().frame(width: width).offset(x: width * progress)
-                        }
-                    }
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
+    func updateUIGestureRecognizer(_ pan: UIPanGestureRecognizer, context: Context) {
+        pan.isEnabled = enabled
+    }
+
+    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
+        guard pan.state == .ended, let page = AllocationPage.destination(for: pan.translation(in: nil)) else { return }
+        select(page)
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
+            let velocity = pan.velocity(in: nil)
+            return abs(velocity.x) > 1.15 * abs(velocity.y)
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            other.view is UIScrollView && other is UIPanGestureRecognizer
+        }
     }
 }

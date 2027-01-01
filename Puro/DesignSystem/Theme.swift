@@ -6,9 +6,14 @@ import Foundation
 
 enum Theme {
     enum Radius {
+        static let segment: CGFloat = 6
         static let card: CGFloat = 20
         static let tile: CGFloat = 12
         static let sheet: CGFloat = 28
+    }
+
+    static var segmentShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: Radius.segment, style: .continuous)
     }
 
     enum Spacing {

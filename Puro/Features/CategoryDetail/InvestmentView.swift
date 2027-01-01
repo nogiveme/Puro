@@ -3,6 +3,7 @@ import SwiftData
 
 struct InvestmentView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.displayCurrency) private var money
     @Environment(AppRouter.self) private var router
     @Environment(QuoteStore.self) private var quoteStore
     @Environment(QuoteRefreshController.self) private var refreshController
@@ -16,6 +17,7 @@ struct InvestmentView: View {
     @State private var filter: InvestmentFilter = .all
     @State private var editorTarget: AccountEditorTarget?
     @State private var selected: GroupScope?
+    @State private var collapsedAccounts = Set<GroupScope>()
     @State private var showAccountManager = false
     @State private var showAddInvestment = false
     @State private var pendingEditAccount: AssetAccount?
@@ -100,6 +102,8 @@ struct InvestmentView: View {
         .onChange(of: owners) { _, available in
             if let selected, !available.contains(selected) { self.selected = nil }
         }
+        .onChange(of: filter) { _, _ in collapsedAccounts.removeAll() }
+        .onChange(of: selected) { _, _ in collapsedAccounts.removeAll() }
     }
 
     private var header: some View {
@@ -145,33 +149,56 @@ struct InvestmentView: View {
         }
     }
 
-    @ViewBuilder private func aggregate(_ filtered: [AssetAccount]) -> some View {
+    private func aggregate(_ filtered: [AssetAccount]) -> some View {
         let grouped = Dictionary(grouping: filtered, by: { owner(of: $0) })
-        ForEach(owners) { scope in
-            if let items = grouped[scope], !items.isEmpty {
-                VStack(spacing: 0) {
-                    Button { selected = scope } label: {
-                        HStack {
-                            ValueRow(
-                                label: Text(name(of: scope)).appFont(.sectionTitle),
-                                value: AmountText(
-                                    value: items.reduce(0) { $0 + $1.balance },
-                                    style: .subtotal, hidden: amountsHidden
-                                )
-                            )
-                            Image(systemName: "chevron.right").appSymbol(.disclosure)
-                        }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    holdings(items)
+        return VStack(alignment: .leading, spacing: 20) {
+            ForEach(owners) { scope in
+                if let items = grouped[scope], !items.isEmpty {
+                    accountSection(scope, items: items)
+                }
+            }
+            if let unassigned = grouped[nil], !unassigned.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("待核对归属 · 编辑持仓选择账户").appFont(.footnote)
+                    holdings(unassigned)
                 }
             }
         }
-        if let unassigned = grouped[nil], !unassigned.isEmpty {
-            Text("待核对归属 · 编辑持仓选择账户").appFont(.footnote)
-            holdings(unassigned)
+        .padding(.top, 5)
+    }
+
+    private func accountSection(_ scope: GroupScope, items: [AssetAccount]) -> some View {
+        let collapsed = collapsedAccounts.contains(scope)
+        return VStack(spacing: 0) {
+            Button {
+                if collapsed { collapsedAccounts.remove(scope) }
+                else { collapsedAccounts.insert(scope) }
+            } label: {
+                ValueRow(
+                    label: HStack(spacing: 5) {
+                        Text(name(of: scope)).appFont(.sectionTitle)
+                        Image(systemName: collapsed ? "chevron.right" : "chevron.down")
+                            .appSymbol(.disclosure)
+                            .foregroundStyle(Color.appSecondaryText)
+                    },
+                    value: Group {
+                        if collapsed || items.count > 1 {
+                            Text(money.formatted(amountsHidden ? 0 : items.reduce(0) { $0 + $1.balance }))
+                                .appNumber(.secondary)
+                                .foregroundStyle(Color.appSecondaryText)
+                                .privateAmount(hidden: amountsHidden)
+                        }
+                    }
+                )
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(collapsed ? "已折叠" : "已展开")
+            .contextMenu {
+                Button("查看此账户", systemImage: "building.columns") { selected = scope }
+            }
+            if !collapsed { holdings(items) }
         }
     }
 
@@ -182,14 +209,13 @@ struct InvestmentView: View {
     }
 
     private func holdings(_ items: [AssetAccount]) -> some View {
-        SectionCard(padding: 0) {
-            VStack(spacing: 0) {
-                ForEach(items) { account in
-                    rowCard(account)
-                    if account.id != items.last?.id { Divider().padding(.horizontal, 14) }
-                }
+        VStack(spacing: 0) {
+            ForEach(items) { account in
+                rowCard(account)
+                if account.id != items.last?.id { Divider().padding(.horizontal, 16) }
             }
         }
+        .background(Color.appCard, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     private var actions: some View {
@@ -278,37 +304,10 @@ struct InvestmentView: View {
     // MARK: Rows
 
     private func rowCard(_ account: AssetAccount) -> some View {
-        let ratio = account.holdingReturnPercent
-        let tint = ratio.map { ChangePalette.tint(for: $0, redUpGreenDown: redUpGreenDown) }
-            ?? Color.appSecondaryText
-        let name = Text(account.name.isEmpty ? account.ticker : account.name)
-            .appFont(.subheadline)
-            .foregroundStyle(Color.appPrimaryText)
-        let amount = AmountText(value: account.balance, style: .row, hidden: amountsHidden)
-        let change = ChangeChip(text: MoneyFormat.holdingReturn(ratio),
-                                tint: tint, compact: !typeSize.isAccessibilitySize)
-            .accessibilityHint("持仓盈亏率")
-
-        return Button {
+        Button {
             router.push(.investmentDetail(account.id))
         } label: {
-            ViewThatFits(in: .horizontal) {
-                if !typeSize.isAccessibilitySize {
-                    HStack(spacing: 10) {
-                        name.lineLimit(1).frame(minWidth: 60, idealWidth: 60, maxWidth: .infinity, alignment: .leading)
-                        amount.fixedSize()
-                        change
-                    }
-                }
-                VStack(alignment: .leading, spacing: 5) {
-                    name
-                    ValueRow(label: amount, value: change)
-                }
-                .padding(.vertical, 8)
-            }
-            .padding(.horizontal, 14)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .contentShape(Rectangle())
+            InvestmentHoldingRow(account: account, hidden: amountsHidden, redUp: redUpGreenDown)
         }
         .buttonStyle(.plain)
         .contextMenu {
@@ -321,6 +320,69 @@ struct InvestmentView: View {
                 Label("编辑持仓", systemImage: "pencil")
             }
         }
+    }
+}
+
+struct InvestmentHoldingRow: View {
+    let account: AssetAccount
+    let hidden: Bool
+    let redUp: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            if !typeSize.isAccessibilitySize {
+                HStack(spacing: 9) {
+                    identity
+                    Spacer(minLength: 0)
+                    VStack(alignment: .trailing, spacing: 4) {
+                        amount
+                        change
+                    }
+                    .fixedSize()
+                }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                identity
+                ValueRow(label: amount, value: change)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    private var identity: some View {
+        let title = account.name.isEmpty ? account.ticker : account.name
+        let code = account.ticker
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(title.isEmpty ? account.subType.title : title)
+                .appFont(.body)
+                .foregroundStyle(Color.appPrimaryText)
+            if !code.isEmpty && code != title {
+                Text(code).appFont(.footnote).monospacedDigit()
+                    .foregroundStyle(Color.appSecondaryText)
+            }
+        }
+        .multilineTextAlignment(.leading)
+    }
+
+    private var amount: some View {
+        // 遮罩下使用固定占位值，避免超长金额或盈亏率改变排版。
+        AmountText(value: hidden ? 0 : account.balance, style: .row, hidden: hidden)
+    }
+
+    private var change: some View {
+        let ratio = hidden ? nil : account.holdingReturnPercent
+        let tint = ratio.map { ChangePalette.tint(for: $0, redUpGreenDown: redUp) } ?? Color.appSecondaryText
+        let text = MoneyFormat.holdingReturn(ratio)
+        return Text(text)
+            .appNumber(.secondary)
+            .foregroundStyle(tint)
+            .accessibilityLabel("持仓盈亏率 \(text)")
+            .privateAmount(width: 48, hidden: hidden)
     }
 }
 

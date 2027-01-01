@@ -2,7 +2,7 @@ import XCTest
 import SwiftData
 @testable import Puro
 
-/// Phase 2：每日快照写入、断档补全与区间筛选。
+/// Phase 2：每日快照写入、断档补全与跨日刷新。
 @MainActor
 final class SnapshotServiceTests: XCTestCase {
 
@@ -89,28 +89,27 @@ final class SnapshotServiceTests: XCTestCase {
         XCTAssertEqual(after, before)
     }
 
-    func testRangeFilterUsesLatestDayAsAnchor() throws {
+    func testUnchangedBalanceRollsForwardOnceAcrossMonthBoundary() throws {
         let context = try makeContext()
         let calendar = Calendar.current
-        let latest = calendar.startOfDay(for: Date())
-        for offset in [0, 10, 40, 100] {
-            guard let day = calendar.date(byAdding: .day, value: -offset, to: latest) else {
-                continue
-            }
-            context.insert(
-                DailySnapshot(
-                    day: day,
-                    netWorth: 100,
-                    totalAssets: 100,
-                    totalLiabilities: 0
-                )
-            )
-        }
-        try context.save()
+        let start = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 1, day: 30)))
+        let now = try XCTUnwrap(calendar.date(byAdding: .day, value: 3, to: start))
+        context.insert(AssetAccount(name: "现金", category: .liquid, balance: 500))
+        try SnapshotService.capture(day: start, context: context)
+        try SnapshotService.refreshDay(context: context, now: now)
+        try SnapshotService.refreshDay(context: context, now: now)
+        let days = try context.fetch(FetchDescriptor<DailySnapshot>(sortBy: [SortDescriptor(\.day)]))
+        XCTAssertEqual(days.count, 4)
+        XCTAssertEqual(days.last?.day, now)
+        XCTAssertEqual(days.last?.highestWorth, 500)
+        let bars = NetWorthCandle.series(days, period: .day)
+        XCTAssertEqual(bars.map(\.change), [0, 0, 0, 0])
+        XCTAssertEqual(bars.last?.contributions?["liquid"], 0)
+    }
 
-        let all = try context.fetch(FetchDescriptor<DailySnapshot>())
-        XCTAssertEqual(SnapshotService.snapshots(for: .month1, in: all).count, 2)
-        XCTAssertEqual(SnapshotService.snapshots(for: .month3, in: all).count, 3)
-        XCTAssertEqual(SnapshotService.snapshots(for: .all, in: all).count, 4)
+    func testDayRefreshPreservesEmptyLedger() throws {
+        let context = try makeContext()
+        try SnapshotService.refreshDay(context: context)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<DailySnapshot>()), 0)
     }
 }

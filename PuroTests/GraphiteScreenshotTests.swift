@@ -12,6 +12,34 @@ final class GraphiteScreenshotTests: XCTestCase {
         case home, allocation, investment, trend, balance
     }
 
+    func testHoldingRowKeepsTwoLineLayoutAndMasksReturnColors() throws {
+        let suite = "HoldingRow-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        func render(balance: Double, hidden: Bool, size: DynamicTypeSize = .large) throws -> UIImage {
+            let account = AssetAccount(name: "贵州茅台", category: .investment, subType: .stock,
+                                       ticker: "600519", balance: balance, costBasis: 10_000)
+            let view = InvestmentHoldingRow(account: account, hidden: hidden, redUp: true)
+                .frame(width: 280)
+                .background(Color.appCard)
+                .environment(\.colorScheme, .light)
+                .dynamicTypeSize(size)
+                .defaultAppStorage(defaults)
+            return try XCTUnwrap(ImageRenderer(content: view).uiImage)
+        }
+        let normal = try render(balance: 11_000, hidden: false)
+        let masked = try render(balance: 11_000, hidden: true)
+        let loss = try render(balance: 9_000, hidden: true)
+        let longAmount = try render(balance: 123_456_789.12, hidden: true)
+        XCTAssertEqual(normal.size, CGSize(width: 280, height: 72))
+        XCTAssertEqual(normal.size, masked.size)
+        XCTAssertNotEqual(normal.pngData(), masked.pngData())
+        XCTAssertEqual(masked.pngData(), loss.pngData())
+        XCTAssertEqual(masked.pngData(), longAmount.pngData())
+        let large = try render(balance: 11_000, hidden: false, size: .accessibility2)
+        XCTAssertGreaterThan(large.size.height, normal.size.height)
+    }
+
     func testAmountMaskKeepsLayoutAndConcealsDigitCount() throws {
         let suite = "AmountMask-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -140,7 +168,7 @@ final class GraphiteScreenshotTests: XCTestCase {
             case .investment:
                 InvestmentView()
             case .trend:
-                TrendAndReportView()
+                AllocationPages(shares: [], open: { _ in }, page: .history, select: { _ in })
             }
         }
         .sheet(isPresented: .constant(screen == .balance)) {

@@ -91,8 +91,6 @@ struct ContentView: View {
             InvestmentDetailView(accountID: accountID)
         case .allocation:
             AllocationView()
-        case .trend:
-            TrendAndReportView()
         case .settings:
             SettingsView()
         case .capture:

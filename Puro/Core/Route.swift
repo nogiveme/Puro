@@ -6,7 +6,6 @@ enum Route: Hashable, Sendable {
     case category(AssetCategory)
     case investmentDetail(UUID)
     case allocation
-    case trend
     case settings
     case capture
     case recurringRules

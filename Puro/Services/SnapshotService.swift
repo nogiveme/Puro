@@ -51,16 +51,16 @@ enum SnapshotService {
         try capture(day: Date(), context: context)
     }
 
-    /// 断档补全（Phase 2 起在启动时调用）：把缺失的日期补成最近一次净值。
-    static func backfill(context: ModelContext) throws {
+    /// 补到目标日期的前一天。目标日由 capture 写入实际余额。
+    static func backfill(context: ModelContext, until date: Date = Date()) throws {
         let calendar = Calendar.current
-        let descriptor = FetchDescriptor<DailySnapshot>(
-            sortBy: [SortDescriptor(\.day, order: .forward)]
+        var descriptor = FetchDescriptor<DailySnapshot>(
+            sortBy: [SortDescriptor(\.day, order: .reverse)]
         )
-        let snapshots = try context.fetch(descriptor)
-        guard let latest = snapshots.last else { return }
+        descriptor.fetchLimit = 1
+        guard let latest = try context.fetch(descriptor).first else { return }
 
-        let today = calendar.startOfDay(for: Date())
+        let today = calendar.startOfDay(for: date)
         var cursor = latest.day
         var inserted = 0
         while cursor < today {
@@ -79,10 +79,15 @@ enum SnapshotService {
         }
     }
 
-    static func snapshots(for range: TrendRange, in snapshots: [DailySnapshot]) -> [DailySnapshot] {
-        let sorted = snapshots.sorted { $0.day < $1.day }
-        guard let latest = sorted.last, let days = range.days else { return sorted }
-        let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: latest.day) ?? latest.day
-        return sorted.filter { $0.day >= cutoff }
+    /// 回到前台和跨午夜可能连续触发。同一天不重复写入或覆盖日内极值。
+    static func refreshDay(context: ModelContext, now: Date = Date()) throws {
+        guard let day = Calendar.current.dateInterval(of: .day, for: now) else { return }
+        let start = day.start
+        let end = day.end
+        var request = FetchDescriptor<DailySnapshot>(predicate: #Predicate { $0.day >= start && $0.day < end })
+        request.fetchLimit = 1
+        guard try context.fetch(request).isEmpty else { return }
+        try backfill(context: context, until: now)
+        try capture(day: now, context: context)
     }
 }

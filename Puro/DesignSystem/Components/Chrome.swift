@@ -377,7 +377,7 @@ struct SegmentedTabs<Item: Hashable>: View {
                         .frame(minHeight: 30)
                         .background(
                             selection == item ? Color.appCard : Color.clear,
-                            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            in: Theme.segmentShape
                         )
                         .contentShape(Rectangle())
                 }
@@ -385,6 +385,6 @@ struct SegmentedTabs<Item: Hashable>: View {
             }
         }
         .padding(3)
-        .background(Color.appElevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(Color.appElevated, in: Theme.segmentShape)
     }
 }

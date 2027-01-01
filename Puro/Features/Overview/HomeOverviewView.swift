@@ -172,14 +172,7 @@ struct HomeOverviewView: View {
 
     private func hero(_ summary: PortfolioSummary) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button {
-                navigate(.trend)
-            } label: {
-                AmountText(value: summary.netWorth, style: .hero, hidden: amountsHidden)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("查看净资产走势")
+            AmountText(value: summary.netWorth, style: .hero, hidden: amountsHidden)
 
             if snapshots.count > 1 {
                 ChangeChip(

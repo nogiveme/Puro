@@ -3,11 +3,11 @@ import Foundation
 enum CandlePeriod: String, CaseIterable {
     case day = "日 K", week = "周 K", month = "月 K"
 
-    var title: String {
+    var initialCount: Int {
         switch self {
-        case .day: "当日净资产变动"
-        case .week: "该周净资产变动"
-        case .month: "该月净资产变动"
+        case .day: 30
+        case .week: 26
+        case .month: 18
         }
     }
 
@@ -26,7 +26,22 @@ struct NetWorthCandle: Identifiable {
     let high: Double?
     let low: Double?
     let close: Double
-    let contributions: [String: Double]?
+    private let baseline: String?
+    private let breakdown: String
+
+    // 仅在展开分类变动时解码选中柱的两份数据。
+    var contributions: [String: Double]? {
+        let before = baseline.map(DailySnapshot.decodeRaw) ?? [:]
+        let after = DailySnapshot.decodeRaw(breakdown)
+        guard !before.isEmpty, !after.isEmpty else { return nil }
+        var values: [String: Double] = [:]
+        for key in Set(before.keys).union(after.keys) {
+            guard AssetCategory(rawValue: key) != nil || key.hasPrefix("custom:") else { continue }
+            let delta = (after[key] ?? 0) - (before[key] ?? 0)
+            values[key] = key == AssetCategory.liability.rawValue ? -delta : delta
+        }
+        return values
+    }
 
     var change: Double? { opening.map { close - $0 } }
     var percent: Double? {
@@ -34,14 +49,14 @@ struct NetWorthCandle: Identifiable {
         return (close - opening) / abs(opening) * 100
     }
 
-    // 输入由 @Query 按日期升序提供。只解码可见区间首尾的分类数据。
+    // 输入由 @Query 按日期升序提供。保留全部周期，绘制时只截取可见窗口。
     static func series(_ snapshots: [DailySnapshot], period: CandlePeriod,
                        calendar: Calendar = .current) -> [Self] {
         var calendar = calendar
         calendar.firstWeekday = 2
         var result: [Self] = []
         var end = snapshots.count
-        while end > 0 && result.count < 24 {
+        while end > 0 {
             let last = snapshots[end - 1]
             let start = calendar.dateInterval(of: period.component, for: last.day)?.start ?? last.day
             var i = end - 1
@@ -50,18 +65,6 @@ struct NetWorthCandle: Identifiable {
             let previous = i > 0 ? snapshots[i - 1] : nil
             let opening = first.openingWorth ?? previous?.netWorth
             let baseline = first.openingBreakdownJSON ?? previous?.breakdownJSON
-            let before = baseline.map(DailySnapshot.decodeRaw) ?? [:]
-            let after = last.rawBreakdown
-            var changes: [String: Double]?
-            if !before.isEmpty && !after.isEmpty {
-                var values: [String: Double] = [:]
-                for key in Set(before.keys).union(after.keys) {
-                    guard AssetCategory(rawValue: key) != nil || key.hasPrefix("custom:") else { continue }
-                    let delta = (after[key] ?? 0) - (before[key] ?? 0)
-                    values[key] = key == AssetCategory.liability.rawValue ? -delta : delta
-                }
-                changes = values
-            }
             var high = last.highestWorth
             var low = last.lowestWorth
             if period != .day {
@@ -71,7 +74,19 @@ struct NetWorthCandle: Identifiable {
                 low = days.reduce(opening ?? first.netWorth) { min($0, $1.lowestWorth ?? $1.netWorth) }
             }
             result.append(Self(id: last.day, opening: opening, high: high, low: low,
-                               close: last.netWorth, contributions: changes))
+                               close: last.netWorth, baseline: baseline, breakdown: last.breakdownJSON))
+            // 旧账本中间可能有断档。仅在图中延续上次净值，不伪造日内极值或改写历史快照。
+            if let previous {
+                var cursor = start
+                while let prior = calendar.date(byAdding: period.component, value: -1, to: cursor),
+                      prior > previous.day, prior < cursor {
+                    let date = calendar.date(byAdding: .day, value: -1, to: cursor) ?? prior
+                    result.append(Self(id: date, opening: previous.netWorth, high: nil, low: nil,
+                                       close: previous.netWorth, baseline: previous.breakdownJSON,
+                                       breakdown: previous.breakdownJSON))
+                    cursor = prior
+                }
+            }
             end = i
         }
         return result.reversed()

@@ -141,39 +141,6 @@ enum RecordType: String, Codable, Sendable {
     }
 }
 
-// MARK: - TrendRange
-
-enum TrendRange: String, CaseIterable, Codable, Sendable, Identifiable {
-    case month1
-    case month3
-    case month6
-    case year1
-    case all
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .month1: "1M"
-        case .month3: "3M"
-        case .month6: "6M"
-        case .year1: "1Y"
-        case .all: "ALL"
-        }
-    }
-
-    /// 需要保留的天数；`nil` 表示全部历史。
-    var days: Int? {
-        switch self {
-        case .month1: 30
-        case .month3: 90
-        case .month6: 180
-        case .year1: 365
-        case .all: nil
-        }
-    }
-}
-
 // MARK: - Appearance & accent
 
 enum AppearanceMode: String, CaseIterable, Codable, Sendable, Identifiable {

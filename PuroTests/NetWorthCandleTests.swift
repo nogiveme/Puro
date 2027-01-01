@@ -4,6 +4,37 @@ import SwiftData
 
 @MainActor
 final class NetWorthCandleTests: XCTestCase {
+    func testCompleteHistoryCarriesForwardMissingDatesAcrossDST() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Los_Angeles"))
+        let start = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 2, day: 1)))
+        let end = try XCTUnwrap(calendar.date(byAdding: .day, value: 60, to: start))
+        let first = DailySnapshot(day: start, netWorth: 30, totalAssets: 30, totalLiabilities: 0,
+                                  breakdown: [.liquid: 30])
+        let last = DailySnapshot(day: end, netWorth: 40, totalAssets: 40, totalLiabilities: 0,
+                                 breakdown: [.liquid: 40])
+        let bars = NetWorthCandle.series([first, last], period: .day, calendar: calendar)
+        XCTAssertEqual(bars.count, 61)
+        for (i, bar) in bars.enumerated() {
+            XCTAssertEqual(bar.id, calendar.date(byAdding: .day, value: i, to: start))
+        }
+        XCTAssertTrue(bars.dropFirst().dropLast().allSatisfy { $0.change == 0 && $0.high == nil && $0.low == nil })
+        XCTAssertEqual(bars.last?.contributions?["liquid"], 10)
+        let months = NetWorthCandle.series([first, last], period: .month, calendar: calendar)
+        XCTAssertEqual(months.map(\.close), [30, 30, 40])
+        XCTAssertEqual(AssetMonthlyReport.monthChange([first, last], calendar: calendar), 10)
+    }
+
+    func testMonthlyReportUsesLastCloseBeforeMonthStart() throws {
+        let calendar = Calendar(identifier: .gregorian)
+        let start = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 30)))
+        let snapshots = try [90.0, 100, 130, 125].enumerated().map { i, value in
+            let date = try XCTUnwrap(calendar.date(byAdding: .day, value: i, to: start))
+            return DailySnapshot(day: date, netWorth: value, totalAssets: value, totalLiabilities: 0)
+        }
+        XCTAssertEqual(AssetMonthlyReport.monthChange(snapshots, calendar: calendar), 25)
+    }
+
     func testRepeatedCapturePreservesExtremesAndOpeningBreakdown() throws {
         let store = try ModelContainerFactory.makeInMemory()
         let context = store.mainContext
